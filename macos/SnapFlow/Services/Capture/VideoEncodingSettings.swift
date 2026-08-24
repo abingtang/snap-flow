@@ -2,12 +2,23 @@ import AVFoundation
 import CoreGraphics
 
 enum ScreenRecordingVideoEncoding {
+    /// GIF 导出最大尺寸；MP4 按选区像素输出，不使用此上限。
     static let maximumPixelWidth = 1_920
     static let maximumPixelHeight = 1_080
 
-    static func outputSettings(width: Int, height: Int) -> [String: Any] {
-        let fps = ScreenRecordingConfiguration.frameRate
-        let bitrate = bitrate(width: width, height: height, fps: fps)
+    static func outputSettings(
+        width: Int,
+        height: Int,
+        fps: Int = ScreenRecordingConfiguration.defaultFrameRate,
+        quality: RecordingMP4Quality = .default
+    ) -> [String: Any] {
+        let normalizedFPS = max(1, fps)
+        let bitrate = bitrate(
+            width: width,
+            height: height,
+            fps: normalizedFPS,
+            quality: quality
+        )
         return [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
@@ -19,8 +30,8 @@ enum ScreenRecordingVideoEncoding {
             ],
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitrate,
-                AVVideoExpectedSourceFrameRateKey: fps,
-                AVVideoMaxKeyFrameIntervalKey: fps,
+                AVVideoExpectedSourceFrameRateKey: normalizedFPS,
+                AVVideoMaxKeyFrameIntervalKey: normalizedFPS,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC,
             ],
@@ -37,28 +48,40 @@ enum ScreenRecordingVideoEncoding {
         )
     }
 
-    /// 将录制输出限制在产品最大尺寸内，同时保持宽高比。
-    static func cappedEvenDimensions(width: CGFloat, height: CGFloat) -> (width: Int, height: Int) {
+    /// 将录制输出限制在指定最大尺寸内，同时保持宽高比。
+    static func cappedEvenDimensions(
+        width: CGFloat,
+        height: CGFloat,
+        maxWidth: Int = maximumPixelWidth,
+        maxHeight: Int = maximumPixelHeight
+    ) -> (width: Int, height: Int) {
         guard width.isFinite, height.isFinite, width > 0, height > 0 else {
             return (width: 2, height: 2)
         }
 
+        let cappedMaxWidth = max(maxWidth, 2)
+        let cappedMaxHeight = max(maxHeight, 2)
         let scale = min(
             1,
-            CGFloat(maximumPixelWidth) / width,
-            CGFloat(maximumPixelHeight) / height
+            CGFloat(cappedMaxWidth) / width,
+            CGFloat(cappedMaxHeight) / height
         )
         let dimensions = evenDimensions(width: width * scale, height: height * scale)
         return (
-            width: min(dimensions.width, maximumPixelWidth),
-            height: min(dimensions.height, maximumPixelHeight)
+            width: min(dimensions.width, cappedMaxWidth),
+            height: min(dimensions.height, cappedMaxHeight)
         )
     }
 
-    private static func bitrate(width: Int, height: Int, fps: Int) -> Int {
+    private static func bitrate(
+        width: Int,
+        height: Int,
+        fps: Int,
+        quality: RecordingMP4Quality
+    ) -> Int {
         guard width > 0, height > 0, fps > 0 else { return 3_000_000 }
         let pixels = Double(width) * Double(height)
-        let raw = pixels * Double(fps) * 0.21
+        let raw = pixels * Double(fps) * 0.21 * quality.bitrateMultiplier
         let taper: Double
         if pixels > 3840 * 2160 {
             taper = 0.80

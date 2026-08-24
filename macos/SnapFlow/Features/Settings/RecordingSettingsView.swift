@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 录制偏好：固定目录/FPS/质量说明 + 可配置指针、音频默认、保存策略、文件名、历史限制。
+/// 录制偏好：固定目录 + 可配置 MP4 保存规格、指针、音频默认、保存策略、文件名、历史限制。
 struct RecordingSettingsView: View {
     @Bindable var settings: SettingsStore
     @Environment(\.snapFlowAccent) private var accent
@@ -20,7 +20,7 @@ struct RecordingSettingsView: View {
 
             settingsCard(
                 title: L10n.string("保存位置与格式"),
-                tip: L10n.string("目录固定为 ~/Movies/SnapFlow/，视频固定 30 FPS、H.264 High，不提供自定义。")
+                tip: L10n.string("目录固定为 ~/Movies/SnapFlow/。MP4 最大分辨率分档按「选区占屏比例 × 档位」换算；无损按选区像素。实际输出不会超过「录制时所在显示器」的原生分辨率（多屏时以选区所在屏为准）；无法取得屏幕比例时，分档回退为按最大 1080p 换算。默认 1080p · 30 FPS · 高画质，仅影响之后新录制。GIF 仍固定最大 1920×1080、8 FPS、无音频。")
             ) {
                 infoRow(
                     title: L10n.string("保存目录"),
@@ -28,12 +28,36 @@ struct RecordingSettingsView: View {
                     systemImage: "folder",
                     showDivider: true
                 )
-                infoRow(
-                    title: L10n.string("视频参数"),
-                    value: "30 FPS · H.264 High",
-                    systemImage: "film",
-                    showDivider: true
-                )
+                pickerRow(
+                    title: L10n.string("MP4 最大分辨率"),
+                    subtitle: maxResolutionSubtitle,
+                    selection: $settings.recordingMP4MaxResolution,
+                    systemImage: "rectangle.dashed"
+                ) {
+                    ForEach(RecordingMP4MaxResolution.allCases) { resolution in
+                        Text(resolution.displayName).tag(resolution)
+                    }
+                }
+                pickerRow(
+                    title: L10n.string("MP4 帧率"),
+                    subtitle: L10n.string("默认 30 FPS。"),
+                    selection: $settings.recordingMP4FrameRate,
+                    systemImage: "timer"
+                ) {
+                    ForEach(RecordingMP4FrameRate.allCases) { rate in
+                        Text(rate.displayName).tag(rate)
+                    }
+                }
+                pickerRow(
+                    title: L10n.string("MP4 画质"),
+                    subtitle: L10n.string("默认「高」；编码始终为 H.264 High，画质主要调节码率。"),
+                    selection: $settings.recordingMP4Quality,
+                    systemImage: "film"
+                ) {
+                    ForEach(RecordingMP4Quality.allCases) { quality in
+                        Text(quality.displayName).tag(quality)
+                    }
+                }
                 pickerRow(
                     title: L10n.string("停止后保存"),
                     subtitle: L10n.string("每次询问会记住上次选择；总是 MP4/GIF 也会更新默认选择。GIF 不含音频。"),
@@ -133,6 +157,16 @@ struct RecordingSettingsView: View {
             fileExtension: settings.recordingLastSaveFormat.fileExtension,
             counter: 1
         )
+    }
+
+    /// 超屏档位仍可选；提示实际输出以录制所在屏为上限（多屏按选区所在屏动态夹取）。
+    private var maxResolutionSubtitle: String {
+        switch settings.recordingMP4MaxResolution {
+        case .lossless:
+            return L10n.string("按选区原始像素保存；多屏时以选区所在显示器为准。")
+        case .p720, .p1080, .p1440, .p2160:
+            return L10n.string("默认 1080p。若所选档位高于录制所在屏，将按该屏原生分辨率上限输出，不会放大。多屏时以选区所在屏为准。")
+        }
     }
 
     private var mediaLimitRow: some View {

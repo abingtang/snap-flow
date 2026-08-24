@@ -3,7 +3,7 @@
 > **原则**：源代码只进 Git；安装包（`.app` / `.zip` / `.dmg` / `.pkg`）只进入服务器下载目录或 **GitHub Releases**，不进入 Git。
 > 本地构建输出目录为 `dist/`，已由根目录 `.gitignore` 忽略，**禁止提交**。
 
-**当前版本**：**0.0.6**（与工程 `MARKETING_VERSION` 同步；用下方 `bump-version` 改）
+**当前版本**：**0.0.7**（与工程 `MARKETING_VERSION` 同步；用下方 `bump-version` 改）
 **仓库**：https://github.com/abingtang/snap-flow  
 
 ---

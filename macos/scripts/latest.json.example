@@ -1,11 +1,11 @@
 {
-  "version": "0.0.6",
-  "build": "6",
+  "version": "0.0.7",
+  "build": "7",
   "minOS": "15.0",
-  "publishedAt": "2026-08-19T13:40:44Z",
-  "notes": "SnapFlow 0.0.6",
+  "publishedAt": "2026-08-24T13:00:40Z",
+  "notes": "SnapFlow 0.0.7",
   "notesURL": "https://zeycode.cn/snapflow/changelog.html",
   "downloadURL": "https://zeycode.cn/snapflow/downloads/latest/SnapFlow-arm64.dmg",
   "mandatory": false,
-  "sha256": "8328e69e6a899521f686c96d3d6878f7212fd68f6febaf784c9c2cb10ef73d35"
+  "sha256": "a31d6571c1ec7c5ab2757f3cfd2a30f08ac1c8c3d1f9a5aec06e5485af84aa40"
 }

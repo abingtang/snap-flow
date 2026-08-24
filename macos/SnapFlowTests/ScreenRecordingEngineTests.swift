@@ -44,32 +44,113 @@ final class ScreenRecordingEngineTests: XCTestCase {
         XCTAssertEqual(dimensions.height, 720)
     }
 
-    func testRegionPixelDimensionsUseTheRecordingMaximum() {
+    func testRegionPixelDimensionsScaleByScreenRatioAndTier() {
+        let region = CaptureRegion(
+            rectInScreenPoints: CGRect(x: 0, y: 0, width: 960, height: 540),
+            displayID: 1,
+            scaleFactor: 2
+        )
+        // 显示器逻辑尺寸 1920×1080；选区占一半宽高；1080p 档 → 960×540
+        let dimensions = ScreenRecordingRegionGeometry.pixelDimensions(
+            for: region,
+            displayBounds: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            maxResolution: .p1080
+        )
+        XCTAssertEqual(dimensions.width, 960)
+        XCTAssertEqual(dimensions.height, 540)
+    }
+
+    func testRegionPixelDimensionsLosslessUsesNativePixels() {
         let region = CaptureRegion(
             rectInScreenPoints: CGRect(x: 0, y: 0, width: 1920, height: 1080),
             displayID: 1,
             scaleFactor: 2
         )
+        let dimensions = ScreenRecordingRegionGeometry.pixelDimensions(
+            for: region,
+            displayBounds: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            maxResolution: .lossless
+        )
+        XCTAssertEqual(dimensions.width, 3840)
+        XCTAssertEqual(dimensions.height, 2160)
+    }
 
-        let dimensions = ScreenRecordingRegionGeometry.pixelDimensions(for: region)
-
+    func testRegionPixelDimensionsFallbackTo1080pWhenDisplayBoundsMissing() {
+        let region = CaptureRegion(
+            rectInScreenPoints: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            displayID: 1,
+            scaleFactor: 2
+        )
+        // 无法取得屏幕比例时，即便选了 4K 也按最大 1080p 对原生像素换算。
+        let dimensions = ScreenRecordingRegionGeometry.pixelDimensions(
+            for: region,
+            displayBounds: nil,
+            maxResolution: .p2160
+        )
         XCTAssertEqual(dimensions.width, 1920)
         XCTAssertEqual(dimensions.height, 1080)
     }
 
-    func testOutputSettingsUseFixedHighProfileThirtyFPS() {
+    func testRegionPixelDimensionsFourKFullScreenOnFourKDisplay() {
+        let region = CaptureRegion(
+            rectInScreenPoints: CGRect(x: 0, y: 0, width: 3840, height: 2160),
+            displayID: 1,
+            scaleFactor: 1
+        )
+        let dimensions = ScreenRecordingRegionGeometry.pixelDimensions(
+            for: region,
+            displayBounds: CGRect(x: 0, y: 0, width: 3840, height: 2160),
+            maxResolution: .p2160
+        )
+        XCTAssertEqual(dimensions.width, 3840)
+        XCTAssertEqual(dimensions.height, 2160)
+    }
+
+    func testOutputSettingsUseHighProfileAndDefaultThirtyFPS() {
         let settings = ScreenRecordingVideoEncoding.outputSettings(width: 1920, height: 1080)
         XCTAssertEqual(settings[AVVideoCodecKey] as? AVVideoCodecType, .h264)
 
         let compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any]
         XCTAssertEqual(
             compression?[AVVideoExpectedSourceFrameRateKey] as? Int,
-            ScreenRecordingConfiguration.frameRate
+            ScreenRecordingConfiguration.defaultFrameRate
         )
         XCTAssertEqual(
             compression?[AVVideoProfileLevelKey] as? String,
             AVVideoProfileLevelH264HighAutoLevel
         )
+    }
+
+    func testOutputSettingsHonorCustomFrameRateAndQualityBitrate() {
+        let standard = ScreenRecordingVideoEncoding.outputSettings(
+            width: 1920,
+            height: 1080,
+            fps: 15,
+            quality: .standard
+        )
+        let higher = ScreenRecordingVideoEncoding.outputSettings(
+            width: 1920,
+            height: 1080,
+            fps: 15,
+            quality: .higher
+        )
+        let standardCompression = standard[AVVideoCompressionPropertiesKey] as? [String: Any]
+        let higherCompression = higher[AVVideoCompressionPropertiesKey] as? [String: Any]
+        XCTAssertEqual(standardCompression?[AVVideoExpectedSourceFrameRateKey] as? Int, 15)
+        let standardBitrate = standardCompression?[AVVideoAverageBitRateKey] as? Int ?? 0
+        let higherBitrate = higherCompression?[AVVideoAverageBitRateKey] as? Int ?? 0
+        XCTAssertGreaterThan(higherBitrate, standardBitrate)
+    }
+
+    func testCappedDimensionsHonorCustomMaximum() {
+        let dimensions = ScreenRecordingVideoEncoding.cappedEvenDimensions(
+            width: 3840,
+            height: 2160,
+            maxWidth: 1280,
+            maxHeight: 720
+        )
+        XCTAssertEqual(dimensions.width, 1280)
+        XCTAssertEqual(dimensions.height, 720)
     }
 
     func testRegionMapsToDisplayLocalCoordinatesAndPixels() {
@@ -87,7 +168,11 @@ final class ScreenRecordingEngineTests: XCTestCase {
         XCTAssertEqual(local.origin.y, 509.9, accuracy: 0.001)
         XCTAssertEqual(local.width, 101.2, accuracy: 0.001)
         XCTAssertEqual(local.height, 50.1, accuracy: 0.001)
-        let pixels = ScreenRecordingRegionGeometry.pixelDimensions(for: region)
+        let pixels = ScreenRecordingRegionGeometry.pixelDimensions(
+            for: region,
+            displayBounds: CGRect(x: 100, y: 200, width: 800, height: 600),
+            maxResolution: .lossless
+        )
         XCTAssertEqual(pixels.width, 204)
         XCTAssertEqual(pixels.height, 102)
     }

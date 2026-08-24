@@ -58,6 +58,9 @@ final class SettingsStore {
         static let recordingMicrophoneEnabled = "recording.microphoneEnabled"
         static let recordingMicrophoneDeviceUID = "recording.microphoneDeviceUID"
         static let recordingShowsCursor = "recording.showsCursor"
+        static let recordingMP4FrameRate = "recording.mp4FrameRate"
+        static let recordingMP4MaxResolution = "recording.mp4MaxResolution"
+        static let recordingMP4Quality = "recording.mp4Quality"
         static let recordingSavePreference = "recording.savePreference"
         static let recordingLastSaveFormat = "recording.lastSaveFormat"
         static let recordingFilenameTemplate = "recording.filenameTemplate"
@@ -385,6 +388,21 @@ final class SettingsStore {
         didSet { defaults.set(recordingShowsCursor, forKey: Key.recordingShowsCursor) }
     }
 
+    /// MP4 保存帧率；默认 30。仅影响之后新开始的录制。
+    var recordingMP4FrameRate: RecordingMP4FrameRate {
+        didSet { defaults.set(recordingMP4FrameRate.rawValue, forKey: Key.recordingMP4FrameRate) }
+    }
+
+    /// MP4 最大分辨率档位；默认 1080p。分档按占屏比例换算，无损按选区像素。
+    var recordingMP4MaxResolution: RecordingMP4MaxResolution {
+        didSet { defaults.set(recordingMP4MaxResolution.rawValue, forKey: Key.recordingMP4MaxResolution) }
+    }
+
+    /// MP4 画质档位；默认「高」。编码仍为 H.264 High，主要调节码率。
+    var recordingMP4Quality: RecordingMP4Quality {
+        didSet { defaults.set(recordingMP4Quality.rawValue, forKey: Key.recordingMP4Quality) }
+    }
+
     /// 停止后的保存策略：每次询问 / 总是 MP4 / 总是 GIF。
     var recordingSavePreference: RecordingSavePreference {
         didSet { defaults.set(recordingSavePreference.rawValue, forKey: Key.recordingSavePreference) }
@@ -542,6 +560,19 @@ final class SettingsStore {
         self.recordingMicrophoneEnabled = defaults.object(forKey: Key.recordingMicrophoneEnabled) as? Bool ?? false
         self.recordingMicrophoneDeviceUID = defaults.string(forKey: Key.recordingMicrophoneDeviceUID)
         self.recordingShowsCursor = defaults.object(forKey: Key.recordingShowsCursor) as? Bool ?? true
+        if let storedFPS = defaults.object(forKey: Key.recordingMP4FrameRate) as? Int,
+           let frameRate = RecordingMP4FrameRate(rawValue: storedFPS)
+        {
+            self.recordingMP4FrameRate = frameRate
+        } else {
+            self.recordingMP4FrameRate = .default
+        }
+        self.recordingMP4MaxResolution = RecordingMP4MaxResolution(
+            rawValue: defaults.string(forKey: Key.recordingMP4MaxResolution) ?? ""
+        ) ?? .default
+        self.recordingMP4Quality = RecordingMP4Quality(
+            rawValue: defaults.string(forKey: Key.recordingMP4Quality) ?? ""
+        ) ?? .default
         self.recordingSavePreference = RecordingSavePreference(
             rawValue: defaults.string(forKey: Key.recordingSavePreference) ?? ""
         ) ?? .ask
@@ -760,6 +791,9 @@ final class SettingsStore {
         recordingSystemAudioEnabled = false
         recordingMicrophoneEnabled = false
         recordingMicrophoneDeviceUID = nil
+        recordingMP4FrameRate = .default
+        recordingMP4MaxResolution = .default
+        recordingMP4Quality = .default
         recordingSavePreference = .ask
         recordingLastSaveFormat = .mp4
         recordingFilenameTemplate = RecordingFilenameTemplate.defaultTemplate

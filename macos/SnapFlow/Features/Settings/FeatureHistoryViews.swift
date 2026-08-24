@@ -774,8 +774,10 @@ private struct OCRHistoryDetailContent: View {
                 historyArchiveTextSection(title: L10n.string("识别全文"), text: record.text)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlayScrollersPreferred()
         }
-        .scrollIndicators(.automatic)
+        .scrollIndicators(.never)
+        .overlayScrollersPreferred()
     }
 }
 
@@ -880,8 +882,10 @@ private struct TranslationHistoryDetailContent: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlayScrollersPreferred()
         }
-        .scrollIndicators(.automatic)
+        .scrollIndicators(.never)
+        .overlayScrollersPreferred()
     }
 
     private func serviceBody(_ service: TranslationServiceSnapshot) -> String {
@@ -1131,7 +1135,7 @@ func historySearchField(
     )
 }
 
-/// 历史页统一搜索栏（带额外筛选插槽，如录制类型下拉）。
+/// 历史页统一搜索栏（带额外筛选插槽，如录制类型下拉 / 内容类型）。
 func historySearchField<LeadingFilters: View>(
     query: Binding<String>,
     timeFilter: Binding<HistoryTimeFilter>,
@@ -1144,11 +1148,14 @@ func historySearchField<LeadingFilters: View>(
     let showCustomDates = timeFilter.wrappedValue.range == .custom
     // 浮层较窄：自定义日期单独一行；设置页宽：与时间菜单同一行。
     let datesOnSecondRow = compact && showCustomDates
+    // compact + infinity：搜索占满剩余宽度，右侧只留轻量筛选按钮
+    let expandSearch = compact && searchFieldMaxWidth == .infinity
 
-    return VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-        HStack(spacing: compact ? 8 : 12) {
-            HStack(spacing: 8) {
+    return VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+        HStack(spacing: compact ? 6 : 12) {
+            HStack(spacing: compact ? 6 : 8) {
                 Image(systemName: "magnifyingglass")
+                    .font(.system(size: compact ? 12 : 13, weight: .medium))
                     .foregroundStyle(AppTheme.textSecondary)
                 TextField(placeholder, text: query)
                     .textFieldStyle(.plain)
@@ -1166,11 +1173,14 @@ func historySearchField<LeadingFilters: View>(
                     }
                 }
             }
-            .padding(.horizontal, compact ? 10 : 12)
-            .frame(maxWidth: searchFieldMaxWidth, alignment: .leading)
-            .frame(height: compact ? 34 : 36)
+            .padding(.horizontal, compact ? 8 : 12)
+            .frame(
+                maxWidth: expandSearch ? .infinity : searchFieldMaxWidth,
+                alignment: .leading
+            )
+            .frame(height: compact ? 28 : 36)
             .background(
-                RoundedRectangle(cornerRadius: compact ? 8 : 10, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 7 : 10, style: .continuous)
                     .fill(compact ? AppTheme.surfaceMuted : AppTheme.surface)
             )
             .overlay {
@@ -1179,37 +1189,45 @@ func historySearchField<LeadingFilters: View>(
                         .strokeBorder(AppTheme.border, lineWidth: 1)
                 }
             }
+            .layoutPriority(expandSearch ? 1 : 0)
 
-            Spacer(minLength: 4)
+            if !expandSearch {
+                Spacer(minLength: 4)
+            }
 
-            HStack(spacing: compact ? 6 : 8) {
+            HStack(spacing: compact ? 4 : 8) {
                 leadingFilters()
 
-                Picker(L10n.string("时间"), selection: Binding(
-                    get: { timeFilter.wrappedValue.range },
-                    set: { newRange in
-                        var next = timeFilter.wrappedValue
-                        next.range = newRange
-                        if newRange == .custom {
-                            next.normalizeCustomDates()
+                if compact {
+                    historyTimeFilterMenu(timeFilter: timeFilter)
+                } else {
+                    Picker(L10n.string("时间"), selection: Binding(
+                        get: { timeFilter.wrappedValue.range },
+                        set: { newRange in
+                            var next = timeFilter.wrappedValue
+                            next.range = newRange
+                            if newRange == .custom {
+                                next.normalizeCustomDates()
+                            }
+                            timeFilter.wrappedValue = next
                         }
-                        timeFilter.wrappedValue = next
+                    )) {
+                        ForEach(HistoryTimeRange.allCases) { range in
+                            Text(range.title).tag(range)
+                        }
                     }
-                )) {
-                    ForEach(HistoryTimeRange.allCases) { range in
-                        Text(range.title).tag(range)
-                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .controlSize(.regular)
+                    .frame(minWidth: 108, alignment: .trailing)
+                    .help(L10n.string("按创建时间筛选历史"))
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .controlSize(compact ? .small : .regular)
-                .frame(minWidth: compact ? 88 : 108, alignment: .trailing)
-                .help(L10n.string("按创建时间筛选历史"))
 
                 if showCustomDates, !datesOnSecondRow {
                     historyCustomDatePickers(timeFilter: timeFilter, compact: compact)
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
 
         if datesOnSecondRow {
@@ -1220,6 +1238,104 @@ func historySearchField<LeadingFilters: View>(
         }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+}
+
+/// 浮层用轻量时间筛选按钮（避免系统 Picker 占宽、视觉偏重）。
+func historyTimeFilterMenu(timeFilter: Binding<HistoryTimeFilter>) -> some View {
+    let active = timeFilter.wrappedValue.isFiltering
+    return Menu {
+        ForEach(HistoryTimeRange.allCases) { range in
+            Button {
+                var next = timeFilter.wrappedValue
+                next.range = range
+                if range == .custom {
+                    next.normalizeCustomDates()
+                }
+                timeFilter.wrappedValue = next
+            } label: {
+                if timeFilter.wrappedValue.range == range {
+                    Label(range.title, systemImage: "checkmark")
+                } else {
+                    Text(range.title)
+                }
+            }
+        }
+    } label: {
+        historyCompactFilterLabel(
+            title: timeFilter.wrappedValue.range.title,
+            systemImage: "calendar",
+            emphasized: active
+        )
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .help(L10n.string("按创建时间筛选历史"))
+    .onHover { hovering in
+        updateHandCursor(hovering)
+    }
+}
+
+/// 浮层用轻量内容类型筛选按钮。
+func historyContentFilterMenu(contentFilter: Binding<ClipboardContentFilter>) -> some View {
+    let active = contentFilter.wrappedValue.isFiltering
+    return Menu {
+        ForEach(ClipboardContentFilter.allCases) { filter in
+            Button {
+                contentFilter.wrappedValue = filter
+            } label: {
+                if contentFilter.wrappedValue == filter {
+                    Label(filter.title, systemImage: "checkmark")
+                } else {
+                    Label(filter.title, systemImage: filter.systemImage)
+                }
+            }
+        }
+    } label: {
+        historyCompactFilterLabel(
+            title: contentFilter.wrappedValue.title,
+            systemImage: contentFilter.wrappedValue.systemImage,
+            emphasized: active
+        )
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .help(L10n.string("按内容类型筛选"))
+    .onHover { hovering in
+        updateHandCursor(hovering)
+    }
+}
+
+/// 紧凑筛选触发器：小号字 + 单 chevron，避免双边箭头。
+func historyCompactFilterLabel(title: String, systemImage: String, emphasized: Bool) -> some View {
+    HStack(spacing: 3) {
+        Image(systemName: systemImage)
+            .font(.system(size: 10, weight: .semibold))
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .lineLimit(1)
+        Image(systemName: "chevron.down")
+            .font(.system(size: 8, weight: .semibold))
+            .opacity(0.7)
+    }
+    .foregroundStyle(emphasized ? AppTheme.textPrimary : AppTheme.textSecondary)
+    .padding(.horizontal, 7)
+    .padding(.vertical, 5)
+    .background(
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(
+                emphasized
+                    ? AppTheme.textPrimary.opacity(0.10)
+                    : AppTheme.textPrimary.opacity(0.05)
+            )
+    )
+    .overlay(
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .strokeBorder(
+                emphasized ? AppTheme.border.opacity(0.9) : AppTheme.border.opacity(0.45),
+                lineWidth: 1
+            )
+    )
+    .contentShape(Rectangle())
 }
 
 @ViewBuilder
@@ -1335,8 +1451,12 @@ func historyListCard<Content: View, Trailing: View>(
                         content()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // 放在内容内，确保能挂到真正的 NSScrollView
+                    .overlayScrollersPreferred()
                 }
-                .scrollIndicators(.automatic)
+                // .hidden 在接鼠标时仍可能常显；.never + AppKit overlay 才能细条淡入淡出
+                .scrollIndicators(.never)
+                .overlayScrollersPreferred()
                 .frame(
                     maxWidth: .infinity,
                     maxHeight: fillsAvailableHeight ? .infinity : maxListHeight,

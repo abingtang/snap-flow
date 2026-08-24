@@ -542,6 +542,7 @@ final class RecordingProcessingPanel: NSWindow, NSWindowDelegate {
         titleLabel.stringValue = L10n.string("选择保存格式")
         detailLabel.stringValue = L10n.string("请选择要保存的格式")
         restrictionNotice.isHidden = false
+        updateRestrictionNotice(for: selectedFormat)
         if let errorMessage, !errorMessage.isEmpty {
             hintLabel.stringValue = String(
                 format: L10n.string("GIF 导出失败：%@"),
@@ -726,6 +727,8 @@ final class RecordingProcessingPanel: NSWindow, NSWindowDelegate {
         formatPopup.lastItem?.representedObject = ScreenRecordingFormat.mp4.rawValue
         formatPopup.addItem(withTitle: String(format: L10n.string("%@（无音频）"), ScreenRecordingFormat.gif.displayName))
         formatPopup.lastItem?.representedObject = ScreenRecordingFormat.gif.rawValue
+        formatPopup.target = self
+        formatPopup.action = #selector(formatPopupChanged)
         formatPopup.translatesAutoresizingMaskIntoConstraints = false
         formatPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
 
@@ -948,6 +951,28 @@ final class RecordingProcessingPanel: NSWindow, NSWindowDelegate {
         return ScreenRecordingFormat(rawValue: raw ?? "") ?? .mp4
     }
 
+    private func updateRestrictionNotice(for format: ScreenRecordingFormat) {
+        switch format {
+        case .mp4:
+            restrictionNotice.configure(
+                message: L10n.string("可在偏好设置中自定义 MP4 保存规格"),
+                style: .info
+            )
+        case .gif:
+            restrictionNotice.configure(
+                message: L10n.string("GIF 无音频 · 最大 1920×1080 · 8 FPS"),
+                style: .warning
+            )
+        }
+    }
+
+    @objc private func formatPopupChanged() {
+        guard phase == .chooseFormat else { return }
+        updateRestrictionNotice(for: selectedFormat)
+        applyThemeColors()
+        resizeWindowToContent()
+    }
+
     @objc private func confirmFormatClicked() {
         guard phase == .chooseFormat else { return }
         let format = selectedFormat
@@ -1063,14 +1088,20 @@ private final class RecordingSettingsCardView: NSView {
     }
 }
 
-/// GIF 导出限制提醒：与普通说明分层，避免限制文本挤在标题下方。
+/// 格式选择提醒：GIF 限制用警告样式；MP4 指向偏好设置用信息样式。
 @MainActor
 private final class RecordingRestrictionNoticeView: NSView {
+    enum Style {
+        case info
+        case warning
+    }
+
     private let iconView = NSImageView()
     private let messageLabel = NSTextField(
         wrappingLabelWithString: L10n.string("GIF 无音频 · 最大 1920×1080 · 8 FPS")
     )
     private let stack = NSStackView()
+    private var style: Style = .warning
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1079,10 +1110,6 @@ private final class RecordingRestrictionNoticeView: NSView {
         layer?.masksToBounds = true
         layer?.borderWidth = 1
 
-        iconView.image = NSImage(
-            systemSymbolName: "exclamationmark.triangle.fill",
-            accessibilityDescription: L10n.string("提醒")
-        )
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -1091,9 +1118,9 @@ private final class RecordingRestrictionNoticeView: NSView {
         ])
 
         messageLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        messageLabel.maximumNumberOfLines = 1
+        messageLabel.maximumNumberOfLines = 2
         messageLabel.preferredMaxLayoutWidth = 270
-        messageLabel.lineBreakMode = .byTruncatingTail
+        messageLabel.lineBreakMode = .byWordWrapping
 
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -1109,7 +1136,10 @@ private final class RecordingRestrictionNoticeView: NSView {
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 8),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
         ])
-        applyTheme()
+        configure(
+            message: L10n.string("GIF 无音频 · 最大 1920×1080 · 8 FPS"),
+            style: .warning
+        )
     }
 
     @available(*, unavailable)
@@ -1120,11 +1150,34 @@ private final class RecordingRestrictionNoticeView: NSView {
         applyTheme()
     }
 
+    func configure(message: String, style: Style) {
+        self.style = style
+        messageLabel.stringValue = message
+        let symbolName: String
+        switch style {
+        case .info:
+            symbolName = "info.circle.fill"
+        case .warning:
+            symbolName = "exclamationmark.triangle.fill"
+        }
+        iconView.image = NSImage(
+            systemSymbolName: symbolName,
+            accessibilityDescription: L10n.string("提醒")
+        )
+        applyTheme()
+    }
+
     func applyTheme() {
-        let warning = AppTheme.nsWarning
-        layer?.backgroundColor = warning.withAlphaComponent(0.12).cgColor
-        layer?.borderColor = warning.withAlphaComponent(0.28).cgColor
-        iconView.contentTintColor = warning
+        let tint: NSColor
+        switch style {
+        case .info:
+            tint = AppTheme.nsAccent
+        case .warning:
+            tint = AppTheme.nsWarning
+        }
+        layer?.backgroundColor = tint.withAlphaComponent(0.12).cgColor
+        layer?.borderColor = tint.withAlphaComponent(0.28).cgColor
+        iconView.contentTintColor = tint
         messageLabel.textColor = AppTheme.nsTextSecondary
     }
 }

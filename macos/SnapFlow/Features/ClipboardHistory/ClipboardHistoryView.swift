@@ -4,8 +4,11 @@ import UniformTypeIdentifiers
 
 /// local key monitor 用的引用语义桥：避免闭包捕获过期 `View` 值后吞键却不更新选中。
 @MainActor
+@Observable
 private final class ClipboardKeyEventBridge {
     var handler: ((NSEvent) -> Bool)?
+    /// 按住 ⌘ 时高亮 1–9 快捷粘贴提示
+    var isCommandHeld = false
 }
 
 /// 剪切板历史 UI 呈现方式。
@@ -32,7 +35,10 @@ struct ClipboardHistoryView: View {
     @Environment(\.snapFlowAccent) private var accent
     @State private var query = ""
     @State private var timeFilter = HistoryTimeFilter()
+    @State private var contentFilter: ClipboardContentFilter = .all
     @State private var selectedID: UUID?
+    /// 为 true 时，`selectedID` 变化会滚动列表（键盘导航）；hover 改选中不滚。
+    @State private var shouldScrollToSelection = false
     @State private var isPreviewOpen = false
     @State private var eventMonitor: Any?
     /// 把 key 处理闭包挂在 class 上，避免 local monitor 捕获过期 View 值
@@ -127,6 +133,13 @@ struct ClipboardHistoryView: View {
             selectedID = allItems.first?.id
             rebindKeyHandler()
         }
+        .onChange(of: contentFilter) {
+            page = 1
+            rebuildCachedAllItems()
+            if !isEmbedded { resetFloatingWindow() }
+            selectedID = allItems.first?.id
+            rebindKeyHandler()
+        }
         .onChange(of: floatingScope) {
             page = 1
             rebuildCachedAllItems()
@@ -164,10 +177,11 @@ struct ClipboardHistoryView: View {
         }
     }
 
-    /// 按当前 query / 时间 / scope 重建列表缓存。
+    /// 按当前 query / 时间 / 类型 / scope 重建列表缓存。
     private func rebuildCachedAllItems() {
         let next = container.historyStore.search(query, scope: currentScope)
             .filter { timeFilter.contains($0.createdAt) }
+            .filter { $0.matches(contentFilter: contentFilter) }
         // 结构未变时仍替换引用（SwiftData 对象可能已 reload），但避免无意义的空→空抖动。
         if next.isEmpty, cachedAllItems.isEmpty { return }
         cachedAllItems = next
@@ -219,7 +233,10 @@ struct ClipboardHistoryView: View {
             historySearchField(
                 query: $query,
                 timeFilter: $timeFilter,
-                placeholder: currentScope == .favorites ? L10n.string("搜索收藏") : L10n.string("搜索剪切板历史")
+                placeholder: currentScope == .favorites ? L10n.string("搜索收藏") : L10n.string("搜索剪切板历史"),
+                leadingFilters: {
+                    historyContentFilterMenu(contentFilter: $contentFilter)
+                }
             )
 
             if allItems.isEmpty {
@@ -264,8 +281,10 @@ struct ClipboardHistoryView: View {
                                 }
                             }
                             .onChange(of: selectedID) {
+                                // 仅键盘/程序选中时滚动；鼠标 hover 改选中不滚，避免跟鼠标抢位置
+                                guard shouldScrollToSelection else { return }
+                                shouldScrollToSelection = false
                                 if let selectedID {
-                                    // 与浮层一致：最小滚动进可见区，避免居中猛滑
                                     proxy.scrollTo(selectedID)
                                 }
                             }
@@ -377,7 +396,9 @@ struct ClipboardHistoryView: View {
     // MARK: - 菜单栏浮层
 
     private var floatingBody: some View {
-        HStack(spacing: 0) {
+        // 订阅 ⌘ 按下态，驱动列表 1–9 快捷提示高亮
+        let _ = eventBridge.isCommandHeld
+        return HStack(spacing: 0) {
             floatingMainPanel
                 .frame(width: 360)
                 .frame(maxHeight: .infinity)
@@ -405,9 +426,9 @@ struct ClipboardHistoryView: View {
 
         return VStack(spacing: 0) {
             floatingSearchField
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
 
             floatingScopeBar
             Divider()
@@ -448,12 +469,13 @@ struct ClipboardHistoryView: View {
                             // 底部留白：收藏 FAB
                             .padding(.bottom, floatingScope == .favorites ? 56 : 8)
                         }
-                        .scrollIndicators(.automatic)
+                        .scrollIndicators(.never)
                         .overlayScrollersPreferred()
                         .onChange(of: selectedID) {
+                            guard shouldScrollToSelection else { return }
+                            shouldScrollToSelection = false
                             if let selectedID {
-                                // 仅滚到可见，勿 anchor:.center：居中滚动会把列表在光标下猛滑，
-                                // 像「鼠标位置变了」，并触发 hover 光标抖动。
+                                // 仅滚到可见，勿 anchor:.center：居中滚动会把列表在光标下猛滑。
                                 proxy.scrollTo(selectedID)
                             }
                         }
@@ -480,7 +502,9 @@ struct ClipboardHistoryView: View {
     private var floatingNewItemsBanner: some View {
         Button {
             floatingNewItemsCount = 0
-            selectedID = allItems.first?.id
+            if let id = allItems.first?.id {
+                selectItem(id, scroll: true)
+            }
             floatingScrollResetToken &+= 1
         } label: {
             HStack(spacing: 6) {
@@ -534,13 +558,13 @@ struct ClipboardHistoryView: View {
 
     /// 搜索框下方：剪切板 / 收藏 Tab（预览改由卡片右侧入口打开）。
     private var floatingScopeBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             floatingScopeTab(L10n.string("剪切板"), scope: .clipboard)
             floatingScopeTab(L10n.string("收藏"), scope: .favorites)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 2)
     }
 
     private func floatingScopeTab(_ title: String, scope: HistoryListScope) -> some View {
@@ -548,12 +572,12 @@ struct ClipboardHistoryView: View {
         return Button {
             floatingScope = scope
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? AppTheme.textPrimary : AppTheme.textSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 4)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 2)
                 Rectangle()
                     .fill(isSelected ? accent : Color.clear)
                     .frame(height: 2)
@@ -571,9 +595,12 @@ struct ClipboardHistoryView: View {
             query: $query,
             timeFilter: $timeFilter,
             placeholder: L10n.string("搜索"),
-            searchFieldMaxWidth: 160,
+            searchFieldMaxWidth: .infinity,
             compact: true,
-            onSubmit: { pasteSelected(plainText: false) }
+            onSubmit: { pasteSelected(plainText: false) },
+            leadingFilters: {
+                historyContentFilterMenu(contentFilter: $contentFilter)
+            }
         )
     }
 
@@ -613,7 +640,8 @@ struct ClipboardHistoryView: View {
                     accessibilityLabel: rowA11yLabel,
                     accessibilityHint: rowA11yHint,
                     accessibilityActionName: rowA11yActionName,
-                    action: action
+                    action: action,
+                    onHoverEnter: { selectItemFromHover(item.id) }
                 ) { isRowHovered in
                     rowContent(item, quickIndex: quickIndex, isRowHovered: isRowHovered)
                 }
@@ -624,7 +652,8 @@ struct ClipboardHistoryView: View {
                     accessibilityLabel: rowA11yLabel,
                     accessibilityHint: rowA11yHint,
                     accessibilityActionName: rowA11yActionName,
-                    action: action
+                    action: action,
+                    onHoverEnter: { selectItemFromHover(item.id) }
                 ) { isRowHovered in
                     rowContent(item, quickIndex: quickIndex, isRowHovered: isRowHovered)
                 }
@@ -691,10 +720,11 @@ struct ClipboardHistoryView: View {
                 Text(item.title)
                     .lineLimit(item.kind == .text ? 2 : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                // 第二行：日期 + 仅 icon 元信息（无文字说明，避免换行挤乱布局）
+                // 第二行：轻量相对时间 + 仅 icon 元信息（悬停看完整时间）
                 HStack(spacing: 5) {
-                    Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    Text(ClipboardListDateFormat.short(item.createdAt))
                         .lineLimit(1)
+                        .help(ClipboardListDateFormat.full(item.createdAt))
                     if item.isFavorite {
                         Image(systemName: "star.fill")
                             .font(.system(size: 9, weight: .semibold))
@@ -736,13 +766,20 @@ struct ClipboardHistoryView: View {
             // - 浮层：快捷粘贴 chord；hover / 已展开 → 预览
             ZStack {
                 if !isEmbedded, let quickIndex, let quickLabel = quickPasteDisplay(for: quickIndex) {
+                    // 默认极弱；按住 ⌘ 时高亮对应 1–9，像效率工具的瞬时提示
+                    let commandHeld = eventBridge.isCommandHeld
                     Text(quickLabel)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(AppTheme.textTertiary)
+                        .font(.system(
+                            size: commandHeld ? 11 : 9,
+                            weight: commandHeld ? .semibold : .regular,
+                            design: .monospaced
+                        ))
+                        .foregroundStyle(commandHeld ? accent : AppTheme.textTertiary.opacity(0.45))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                        .opacity(showTrailingAction ? 0 : 1)
+                        .opacity(showTrailingAction ? 0 : (commandHeld ? 1 : 0.55))
                         .help(L10n.string("按此快捷键粘贴本条"))
+                        .animation(.easeOut(duration: 0.1), value: commandHeld)
                 }
 
                 // borderless Button 独立命中，不触发行 onTapGesture
@@ -880,7 +917,9 @@ struct ClipboardHistoryView: View {
     }
 
     private var hasActiveFilter: Bool {
-        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || timeFilter.isFiltering
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || timeFilter.isFiltering
+            || contentFilter.isFiltering
     }
 
     private var emptyTitle: String {
@@ -895,6 +934,11 @@ struct ClipboardHistoryView: View {
 
     private var emptyDescription: String {
         if hasActiveFilter {
+            if contentFilter.isFiltering, !timeFilter.isFiltering,
+               query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                return L10n.string("当前类型下没有记录，可切换为「全部类型」。")
+            }
             return historyNoMatchMessage(query: query, timeFilter: timeFilter)
         }
         if currentScope == .favorites {
@@ -960,7 +1004,7 @@ struct ClipboardHistoryView: View {
 
                 previewContent(item)
 
-                Text(item.createdAt.formatted(date: .abbreviated, time: .standard))
+                Text(ClipboardListDateFormat.full(item.createdAt))
                     .font(.caption)
                     .foregroundStyle(AppTheme.textSecondary)
             }
@@ -993,6 +1037,7 @@ struct ClipboardHistoryView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .overlayScrollersPreferred()
         } else if let image = previewImage {
             Image(nsImage: image)
                 .resizable()
@@ -1006,6 +1051,7 @@ struct ClipboardHistoryView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .overlayScrollersPreferred()
         }
     }
 
@@ -1091,9 +1137,17 @@ struct ClipboardHistoryView: View {
         removeEventMonitor()
         rebindKeyHandler()
         let bridge = eventBridge
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        bridge.isCommandHeld = NSEvent.modifierFlags.contains(.command)
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
             // AppKit local monitor 在主线程派发
             guard Thread.isMainThread else { return event }
+            if event.type == .flagsChanged {
+                let held = event.modifierFlags.contains(.command)
+                if bridge.isCommandHeld != held {
+                    bridge.isCommandHeld = held
+                }
+                return event
+            }
             return bridge.handler?(event) == true ? nil : event
         }
     }
@@ -1219,8 +1273,28 @@ struct ClipboardHistoryView: View {
         floatingVisibleCount = next
     }
 
+    /// 鼠标进入行：选中态跟随 hover，且全局只保留一条；不触发列表滚动。
+    private func selectItemFromHover(_ id: UUID) {
+        guard selectedID != id else { return }
+        shouldScrollToSelection = false
+        selectedID = id
+    }
+
+    /// 键盘/程序选中：可滚动进可见区。
+    private func selectItem(_ id: UUID, scroll: Bool) {
+        if scroll {
+            shouldScrollToSelection = true
+        }
+        if selectedID != id {
+            selectedID = id
+        } else if scroll {
+            // id 未变时 onChange 不触发，清掉一次性标志
+            shouldScrollToSelection = false
+        }
+    }
+
     private func moveSelection(_ offset: Int) {
-        // 设置页在页内移动并跨页；浮层在连续批次中移动并按需追加。
+        // 从当前选中（含 hover 同步后的选中）开始移动；设置页可跨页，浮层可按需加载更多。
         let list = items
         guard !list.isEmpty || allItems.count > 0 else { return }
 
@@ -1228,10 +1302,14 @@ struct ClipboardHistoryView: View {
             if isEmbedded {
                 // 页已空（数据收缩）：夹紧页码后再试
                 page = HistoryListPagination.pageInfo(totalCount: allItems.count, page: page).page
-                selectedID = items.first?.id
+                if let id = items.first?.id {
+                    selectItem(id, scroll: true)
+                }
             } else {
                 resetFloatingWindow()
-                selectedID = allItems.first?.id
+                if let id = allItems.first?.id {
+                    selectItem(id, scroll: true)
+                }
             }
             return
         }
@@ -1252,7 +1330,9 @@ struct ClipboardHistoryView: View {
                     page = info.page - 1
                     // 下一帧 items 已是新页；选中末条
                     DispatchQueue.main.async {
-                        selectedID = items.last?.id
+                        if let id = items.last?.id {
+                            selectItem(id, scroll: true)
+                        }
                     }
                 }
             }
@@ -1264,23 +1344,22 @@ struct ClipboardHistoryView: View {
                 if info.hasNext {
                     page = info.page + 1
                     DispatchQueue.main.async {
-                        selectedID = items.first?.id
+                        if let id = items.first?.id {
+                            selectItem(id, scroll: true)
+                        }
                     }
                 }
             } else if floatingVisibleCount < allItems.count {
                 let previousCount = list.count
                 loadMoreFloatingItems()
                 if previousCount < allItems.count {
-                    selectedID = allItems[previousCount].id
+                    selectItem(allItems[previousCount].id, scroll: true)
                 }
             }
             return
         }
 
-        let newID = list[candidate].id
-        if selectedID != newID {
-            selectedID = newID
-        }
+        selectItem(list[candidate].id, scroll: true)
     }
 
     private func pasteSelected(plainText: Bool) {
@@ -1399,8 +1478,9 @@ private struct EmbeddedHistoryListRow<Content: View>: View {
     let accessibilityHint: String
     let accessibilityActionName: String
     let action: () -> Void
+    /// 鼠标进入时把选中态切到本行（与 hover 合一）
+    let onHoverEnter: () -> Void
     let content: (Bool) -> Content
-    @Environment(\.snapFlowAccent) private var accent
     @State private var isHovered = false
 
     init(
@@ -1410,6 +1490,7 @@ private struct EmbeddedHistoryListRow<Content: View>: View {
         accessibilityHint: String,
         accessibilityActionName: String,
         action: @escaping () -> Void,
+        onHoverEnter: @escaping () -> Void,
         @ViewBuilder content: @escaping (Bool) -> Content
     ) {
         self.isSelected = isSelected
@@ -1418,6 +1499,7 @@ private struct EmbeddedHistoryListRow<Content: View>: View {
         self.accessibilityHint = accessibilityHint
         self.accessibilityActionName = accessibilityActionName
         self.action = action
+        self.onHoverEnter = onHoverEnter
         self.content = content
     }
 
@@ -1434,6 +1516,9 @@ private struct EmbeddedHistoryListRow<Content: View>: View {
             .onHover { inside in
                 withAnimation(.easeOut(duration: 0.12)) {
                     isHovered = inside
+                }
+                if inside {
+                    onHoverEnter()
                 }
                 updateHandCursor(inside)
             }
@@ -1454,10 +1539,8 @@ private struct EmbeddedHistoryListRow<Content: View>: View {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(fillColor)
             .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(accent.opacity(0.28), lineWidth: 1)
-                } else if isPinned {
+                // 固定项保留中性描边；选中不再用强调色边框
+                if isPinned {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(AppTheme.border.opacity(0.85), lineWidth: 1)
                 }
@@ -1465,13 +1548,12 @@ private struct EmbeddedHistoryListRow<Content: View>: View {
     }
 
     private var fillColor: Color {
-        if isSelected {
-            return accent.opacity(0.12)
-        }
+        // 选中 ≡ hover：同一套中性底，全局仅一种选中视觉
+        let highlighted = isSelected || isHovered
         if isPinned {
-            return isHovered ? AppTheme.surfaceHover : AppTheme.surface
+            return highlighted ? AppTheme.surfaceHover : AppTheme.surface
         }
-        if isHovered {
+        if highlighted {
             return AppTheme.textPrimary.opacity(0.06)
         }
         return .clear
@@ -1486,10 +1568,11 @@ private struct ClipboardHistoryCard<Content: View>: View {
     let accessibilityHint: String
     let accessibilityActionName: String
     let action: () -> Void
+    /// 鼠标进入时把选中态切到本行（与 hover 合一）
+    let onHoverEnter: () -> Void
     /// 参数为整卡 hover，用于右侧「快捷键 ↔ 展开」切换
     let content: (Bool) -> Content
 
-    @Environment(\.snapFlowAccent) private var accent
     @State private var isHovered = false
 
     init(
@@ -1499,6 +1582,7 @@ private struct ClipboardHistoryCard<Content: View>: View {
         accessibilityHint: String,
         accessibilityActionName: String,
         action: @escaping () -> Void,
+        onHoverEnter: @escaping () -> Void,
         @ViewBuilder content: @escaping (Bool) -> Content
     ) {
         self.isSelected = isSelected
@@ -1507,6 +1591,7 @@ private struct ClipboardHistoryCard<Content: View>: View {
         self.accessibilityHint = accessibilityHint
         self.accessibilityActionName = accessibilityActionName
         self.action = action
+        self.onHoverEnter = onHoverEnter
         self.content = content
     }
 
@@ -1525,6 +1610,9 @@ private struct ClipboardHistoryCard<Content: View>: View {
             .onTapGesture { action() }
             .onHover { inside in
                 isHovered = inside
+                if inside {
+                    onHoverEnter()
+                }
                 updateHandCursor(inside)
             }
             .animation(.easeOut(duration: 0.12), value: isHovered)
@@ -1541,21 +1629,18 @@ private struct ClipboardHistoryCard<Content: View>: View {
     }
 
     private var fillColor: Color {
-        if isSelected {
-            return accent.opacity(0.14)
-        }
+        // 选中 ≡ hover：同一中性高亮，不用强调色铺底（避免「紫色选中态」）
+        let highlighted = isSelected || isHovered
         if isPinned {
-            // 如图：固定项整卡 surface 底
-            return isHovered ? AppTheme.surfaceHover : AppTheme.surface
+            // 固定项整卡 surface；高亮时略提亮
+            return highlighted ? AppTheme.surfaceHover : AppTheme.surface
         }
-        // 未固定：无卡片底，仅 hover 轻提示
-        return isHovered ? AppTheme.textPrimary.opacity(0.06) : .clear
+        // 未固定：无常驻卡片底，仅选中/hover 轻提示
+        return highlighted ? AppTheme.textPrimary.opacity(0.06) : .clear
     }
 
     private var borderColor: Color {
-        if isSelected {
-            return accent.opacity(0.32)
-        }
+        // 只有固定项保留中性边框；选中不描强调色边
         if isPinned {
             return AppTheme.border.opacity(0.85)
         }
@@ -1563,46 +1648,7 @@ private struct ClipboardHistoryCard<Content: View>: View {
     }
 
     private var borderWidth: CGFloat {
-        (isSelected || isPinned) ? 1 : 0
-    }
-}
-
-/// 优先叠加式细滚动条，悬停才显眼。
-private struct OverlayScrollersModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content.background(OverlayScrollerConfigurator())
-    }
-}
-
-private extension View {
-    func overlayScrollersPreferred() -> some View {
-        modifier(OverlayScrollersModifier())
-    }
-}
-
-private struct OverlayScrollerConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.isHidden = true
-        DispatchQueue.main.async { configure(from: view) }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async { configure(from: nsView) }
-    }
-
-    private func configure(from view: NSView) {
-        guard let scroll = view.enclosingScrollView else { return }
-        scroll.scrollerStyle = .overlay
-        scroll.autohidesScrollers = true
-        scroll.scrollerKnobStyle = .default
-        scroll.hasHorizontalScroller = false
-        scroll.horizontalScrollElasticity = .none
-        scroll.drawsBackground = false
-        scroll.backgroundColor = .clear
-        // 内边距避免滚动条压住列表圆角
-        scroll.scrollerInsets = NSEdgeInsets(top: 4, left: 0, bottom: 4, right: 2)
+        isPinned ? 1 : 0
     }
 }
 

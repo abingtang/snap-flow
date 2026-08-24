@@ -29,6 +29,7 @@ struct TranslationServiceCardsView: View {
             }
             .padding(10)
         }
+        .overlayScrollersPreferred()
     }
 }
 

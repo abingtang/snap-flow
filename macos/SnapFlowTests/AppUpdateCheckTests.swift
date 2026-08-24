@@ -53,6 +53,150 @@ final class AppUpdateCheckTests: XCTestCase {
         }
     }
 
+    func testSuggestedInstallerNameUsesVersionAndExtension() {
+        XCTAssertEqual(
+            AppUpdateInstaller.suggestedFileName(
+                version: "0.0.5",
+                downloadURL: URL(string: "https://zeycode.cn/snapflow/downloads/latest/SnapFlow-arm64.dmg")!
+            ),
+            "SnapFlow-0.0.5-arm64.dmg"
+        )
+        XCTAssertEqual(
+            AppUpdateInstaller.suggestedFileName(
+                version: "0.0.5",
+                downloadURL: URL(string: "https://zeycode.cn/snapflow/downloads/latest/SnapFlow-arm64.zip")!
+            ),
+            "SnapFlow-0.0.5-arm64.zip"
+        )
+    }
+
+    func testMountPointReadsHdiutilPlist() throws {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>system-entities</key>
+            <array>
+                <dict>
+                    <key>dev-entry</key>
+                    <string>/dev/disk4</string>
+                </dict>
+                <dict>
+                    <key>dev-entry</key>
+                    <string>/dev/disk4s2</string>
+                    <key>mount-point</key>
+                    <string>/Volumes/SnapFlow 0.0.6</string>
+                </dict>
+            </array>
+        </dict>
+        </plist>
+        """
+        let point = try AppUpdateInstaller.mountPoint(fromAttachPlist: Data(plist.utf8))
+        XCTAssertEqual(point, "/Volumes/SnapFlow 0.0.6")
+    }
+
+    func testFindSnapFlowAppAcceptsMatchingBundleID() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SnapFlow-find-\(UUID().uuidString)", isDirectory: true)
+        let app = root.appendingPathComponent("SnapFlow.app")
+        let contents = app.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let plistData = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleIdentifier": "app.snapflow.mac"],
+            format: .xml,
+            options: 0
+        )
+        try plistData.write(to: contents.appendingPathComponent("Info.plist"))
+        XCTAssertEqual(
+            AppUpdateInstaller.findSnapFlowApp(in: root)?.path,
+            app.path
+        )
+        XCTAssertTrue(AppUpdateInstaller.isSnapFlowApp(at: app))
+    }
+
+    func testCancelledIsDistinctFromDownloadAndInstallFailure() {
+        XCTAssertNotEqual(AppUpdateCheckError.cancelled, .downloadFailed)
+        XCTAssertNotEqual(AppUpdateCheckError.cancelled, .checksumMismatch)
+        XCTAssertNotEqual(AppUpdateCheckError.cancelled, .installFailed)
+        XCTAssertNotEqual(AppUpdateCheckError.installNotWritable, .installPackageUnreadable)
+        XCTAssertNotEqual(AppUpdateCheckError.installHelperFailed, .installFailed)
+    }
+
+    func testCanReplaceAppRequiresWritableDestinationOrParent() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SnapFlow-writable-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let dest = root.appendingPathComponent("SnapFlow.app")
+        XCTAssertTrue(AppUpdateInstaller.canReplaceApp(at: dest))
+
+        try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+        XCTAssertTrue(AppUpdateInstaller.canReplaceApp(at: dest))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dest.path)
+        XCTAssertFalse(AppUpdateInstaller.canReplaceApp(at: dest))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dest.path)
+        try FileManager.default.removeItem(at: dest)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
+        XCTAssertFalse(AppUpdateInstaller.canReplaceApp(at: dest))
+    }
+
+    func testStagedAppRejectsUnsupportedPackage() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SnapFlow-not-an-installer.txt")
+        XCTAssertThrowsError(try AppUpdateInstaller.stagedApp(fromPackage: url)) { error in
+            XCTAssertEqual(error as? AppUpdateCheckError, .installPackageUnreadable)
+        }
+    }
+
+    func testMountPointRejectsPlistWithoutMount() {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>system-entities</key>
+            <array>
+                <dict>
+                    <key>dev-entry</key>
+                    <string>/dev/disk4</string>
+                </dict>
+            </array>
+        </dict>
+        </plist>
+        """
+        XCTAssertThrowsError(
+            try AppUpdateInstaller.mountPoint(fromAttachPlist: Data(plist.utf8))
+        ) { error in
+            XCTAssertEqual(error as? AppUpdateCheckError, .installPackageUnreadable)
+        }
+    }
+
+    func testVerifySHA256AcceptsMatchingHashAndRejectsMismatch() throws {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SnapFlow-update-hash-\(UUID().uuidString).dmg")
+        let payload = Data("snapflow-update".utf8)
+        try payload.write(to: fileURL)
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        try AppUpdateInstaller.verifySHA256(
+            fileURL: fileURL,
+            expected: "A3C677B004897B89DA3B504068446C3114F3FBEC2F840641121FA05A9FC9F384"
+        )
+        XCTAssertThrowsError(
+            try AppUpdateInstaller.verifySHA256(fileURL: fileURL, expected: "00")
+        ) { error in
+            XCTAssertEqual(error as? AppUpdateCheckError, .checksumMismatch)
+        }
+    }
+
     func testParseAcceptsOptionalFieldsAndHTTPSDownload() throws {
         let manifest = try AppUpdateManifestParser.parse(
             data: Self.validJSON(version: "0.0.4", includeOptionals: true),

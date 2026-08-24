@@ -78,7 +78,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
             ]
         case .about:
             [
-                L10n.string("关于"), L10n.string("版本"), L10n.string("检查更新"), L10n.string("更新"), "update", "SnapFlow", L10n.string("功能"), L10n.string("截图"), L10n.string("贴图"), "OCR", L10n.string("翻译"),
+                L10n.string("关于"), L10n.string("版本"), L10n.string("检查更新"), L10n.string("更新"), L10n.string("马上安装"), "update", "SnapFlow", L10n.string("功能"), L10n.string("截图"), L10n.string("贴图"), "OCR", L10n.string("翻译"),
                 L10n.string("划词"), L10n.string("录制"), L10n.string("剪切板"), L10n.string("历史"), L10n.string("收藏"), L10n.string("大模型"), L10n.string("流式"),
             ]
         }
@@ -218,6 +218,8 @@ struct SettingsView: View {
         .frame(minWidth: 720, minHeight: 480)
         .foregroundStyle(AppTheme.textPrimary)
         .snapFlowAppearance(settings: container.settings)
+        // 切换侧栏后 SwiftUI 会重建 ScrollView，整窗再扫一遍强制 overlay
+        .background(SettingsOverlayScrollerBootstrap(token: selection))
         .confirmationDialog(
             L10n.string("清除全部功能历史？"),
             isPresented: $confirmClearAllFeatureHistory
@@ -272,7 +274,10 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 16)
+                .overlayScrollersPreferred()
             }
+            .scrollIndicators(.never)
+            .overlayScrollersPreferred()
         }
     }
 
@@ -425,7 +430,10 @@ struct SettingsView: View {
                 }
                 .padding(24)
                 .frame(maxWidth: 720, alignment: .leading)
+                .overlayScrollersPreferred()
             }
+            .scrollIndicators(.never)
+            .overlayScrollersPreferred()
         }
     }
 
@@ -1846,5 +1854,26 @@ private struct SettingsSectionTipIcon: View {
                     .strokeBorder(AppTheme.border, lineWidth: 1)
             )
             .allowsHitTesting(false)
+    }
+}
+
+/// 设置窗整树扫描：把遗漏的 SwiftUI ScrollView 也打成 overlay。
+private struct SettingsOverlayScrollerBootstrap: NSViewRepresentable {
+    var token: SettingsPane
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.alphaValue = 0
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        // token 变化（切换侧栏）时重扫；延迟等 SwiftUI 插入新的 NSScrollView
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            OverlayScrollerApplicator.apply(in: nsView.window?.contentView)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            OverlayScrollerApplicator.apply(in: nsView.window?.contentView)
+        }
     }
 }

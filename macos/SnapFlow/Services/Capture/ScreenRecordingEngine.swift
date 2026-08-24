@@ -111,7 +111,11 @@ final class ScreenRecordingEngine: NSObject, @unchecked Sendable {
                 for: region,
                 displayBounds: displayBounds
             )
-            let pixelSize = ScreenRecordingRegionGeometry.pixelDimensions(for: region)
+            let pixelSize = ScreenRecordingRegionGeometry.pixelDimensions(
+                for: region,
+                displayBounds: displayBounds,
+                maxResolution: configuration.maxResolution
+            )
             let filter = SCContentFilter(
                 display: display,
                 excludingWindows: excludedWindowIDs.compactMap { windowID in
@@ -129,7 +133,7 @@ final class ScreenRecordingEngine: NSObject, @unchecked Sendable {
             streamConfiguration.height = pixelSize.height
             streamConfiguration.minimumFrameInterval = CMTime(
                 value: 1,
-                timescale: CMTimeScale(ScreenRecordingConfiguration.frameRate)
+                timescale: CMTimeScale(configuration.frameRate)
             )
             streamConfiguration.showsCursor = configuration.showsCursor
             // Start without audio so an unavailable audio source cannot fail the video stream.
@@ -449,7 +453,9 @@ final class ScreenRecordingEngine: NSObject, @unchecked Sendable {
             mediaType: .video,
             outputSettings: ScreenRecordingVideoEncoding.outputSettings(
                 width: pixelSize.width,
-                height: pixelSize.height
+                height: pixelSize.height,
+                fps: configuration.frameRate,
+                quality: configuration.videoQuality
             )
         )
         input.expectsMediaDataInRealTime = true

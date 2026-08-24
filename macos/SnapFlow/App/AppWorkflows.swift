@@ -1694,6 +1694,9 @@ final class AppWorkflows {
             settings.recordingMicrophoneEnabled && permissions.isMicrophoneGranted()
         let engine = ScreenRecordingEngine(
             configuration: ScreenRecordingConfiguration(
+                frameRate: settings.recordingMP4FrameRate.rawValue,
+                maxResolution: settings.recordingMP4MaxResolution,
+                videoQuality: settings.recordingMP4Quality,
                 showsCursor: settings.recordingShowsCursor,
                 systemAudioEnabled: settings.recordingSystemAudioEnabled,
                 microphoneEnabled: microphoneInitiallyOn,
