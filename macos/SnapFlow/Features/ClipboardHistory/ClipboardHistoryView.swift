@@ -1122,6 +1122,7 @@ struct ClipboardHistoryView: View {
             NSEvent.removeMonitor(eventMonitor)
             self.eventMonitor = nil
         }
+        eventBridge.handler = nil
     }
 
     private func rebindKeyHandler() {

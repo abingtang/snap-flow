@@ -376,6 +376,7 @@ final class AppWorkflows {
         if result.action != .record {
             lastCaptureImage = result.cgImage
         }
+        defer { clearTransientCaptureBuffersIfIdle() }
         // 成功截图进历史
         if result.action != .cancelled, result.action != .record {
             SnipHistoryStore.shared.recordSuccess(region: result.region, image: result.image)
