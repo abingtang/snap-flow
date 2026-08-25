@@ -1900,6 +1900,8 @@ final class AppWorkflows {
             enabled: false,
             deviceUID: settings.recordingMicrophoneDeviceUID
         )
+        // 麦克风按钮位于非激活 HUD；先激活应用，确保系统授权对话框有前台宿主。
+        AppActivation.activateWithoutRaisingAllWindows()
         Task { @MainActor [weak self, weak engine, weak hud] in
             guard let self, let engine, let hud else { return }
             let granted = await self.permissions.requestMicrophonePermission()
