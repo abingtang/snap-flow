@@ -82,6 +82,7 @@ private final class RegionSelectorSession: NSObject {
     private var globalEsc: Any?
     private var localKey: Any?
     private var detectedWindows: [DetectedWindow] = []
+    private var activeSelectionDisplayID: CGDirectDisplayID?
     private var beginTask: Task<Void, Never>?
 
     init(
@@ -141,6 +142,15 @@ private final class RegionSelectorSession: NSObject {
                 settings: settings,
                 purpose: purpose,
                 windowsProvider: { [weak self] in self?.detectedWindows ?? [] },
+                canBeginSelection: { [weak self] in
+                    self?.claimSelection(on: id) ?? false
+                },
+                isSelectionDisplay: { [weak self] in
+                    self?.selectionIsAvailable(on: id) ?? false
+                },
+                releaseSelection: { [weak self] in
+                    self?.releaseSelection(on: id)
+                },
                 onFinish: { [weak self] result in
                     self?.finish(result)
                 }
@@ -216,9 +226,32 @@ private final class RegionSelectorSession: NSObject {
         }
     }
 
+    private func claimSelection(on displayID: CGDirectDisplayID) -> Bool {
+        guard let activeSelectionDisplayID else {
+            activeSelectionDisplayID = displayID
+            for window in windows {
+                window.selectionView.clearHoverHighlight()
+            }
+            return true
+        }
+        return activeSelectionDisplayID == displayID
+    }
+
+    private func releaseSelection(on displayID: CGDirectDisplayID) {
+        if activeSelectionDisplayID == displayID {
+            activeSelectionDisplayID = nil
+        }
+    }
+
+    private func selectionIsAvailable(on displayID: CGDirectDisplayID) -> Bool {
+        guard let activeSelectionDisplayID else { return true }
+        return activeSelectionDisplayID == displayID
+    }
+
     private func finish(_ result: SnipResult?) {
         guard !finished else { return }
         finished = true
+        activeSelectionDisplayID = nil
         MainThreadWatchdog.shared.endCaptureSession()
         beginTask?.cancel()
         beginTask = nil
@@ -316,6 +349,9 @@ private final class RegionSelectorWindow: NSPanel {
         settings: SettingsStore,
         purpose: SnipPurpose,
         windowsProvider: @escaping () -> [DetectedWindow],
+        canBeginSelection: @escaping () -> Bool,
+        isSelectionDisplay: @escaping () -> Bool,
+        releaseSelection: @escaping () -> Void,
         onFinish: @escaping (SnipResult?) -> Void
     ) {
         let view = RegionSelectionView(
@@ -324,6 +360,9 @@ private final class RegionSelectorWindow: NSPanel {
             settings: settings,
             purpose: purpose,
             windowsProvider: windowsProvider,
+            canBeginSelection: canBeginSelection,
+            isSelectionDisplay: isSelectionDisplay,
+            releaseSelection: releaseSelection,
             onFinish: onFinish
         )
         self.selectionView = view
@@ -399,6 +438,9 @@ private final class RegionSelectionView: NSView {
     private let settings: SettingsStore
     private let purpose: SnipPurpose
     private let windowsProvider: () -> [DetectedWindow]
+    private let canBeginSelection: () -> Bool
+    private let isSelectionDisplay: () -> Bool
+    private let releaseSelection: () -> Void
     private let onFinish: (SnipResult?) -> Void
 
     private var mode: Mode = .detecting
@@ -467,6 +509,9 @@ private final class RegionSelectionView: NSView {
         settings: SettingsStore,
         purpose: SnipPurpose,
         windowsProvider: @escaping () -> [DetectedWindow],
+        canBeginSelection: @escaping () -> Bool,
+        isSelectionDisplay: @escaping () -> Bool,
+        releaseSelection: @escaping () -> Void,
         onFinish: @escaping (SnipResult?) -> Void
     ) {
         self.targetScreen = screen
@@ -479,6 +524,9 @@ private final class RegionSelectionView: NSView {
         self.settings = settings
         self.purpose = purpose
         self.windowsProvider = windowsProvider
+        self.canBeginSelection = canBeginSelection
+        self.isSelectionDisplay = isSelectionDisplay
+        self.releaseSelection = releaseSelection
         self.onFinish = onFinish
         self.showsHelpHint = (screen == NSScreen.main)
             || (NSScreen.main == nil && screen == NSScreen.screens.first)
@@ -879,6 +927,12 @@ private final class RegionSelectionView: NSView {
         applyOverlay()
     }
 
+    func clearHoverHighlight() {
+        hoverWindow = nil
+        hoverElement = nil
+        applyOverlay()
+    }
+
     // MARK: - Overlay state
 
     private func applyOverlay() {
@@ -1045,6 +1099,7 @@ private final class RegionSelectionView: NSView {
     private func currentSelectionRect() -> NSRect? {
         switch mode {
         case .detecting, .pressPending:
+            guard isSelectionDisplay() else { return nil }
             if mode == .pressPending, let s = dragStart, let c = dragCurrent {
                 let moved = hypot(c.x - s.x, c.y - s.y)
                 if moved >= dragThreshold {
@@ -1325,6 +1380,13 @@ private final class RegionSelectionView: NSView {
             y: min(a.y, b.y),
             width: abs(b.x - a.x),
             height: abs(b.y - a.y)
+        ).intersection(bounds)
+    }
+
+    private func clampedLocalPoint(_ point: NSPoint) -> NSPoint {
+        NSPoint(
+            x: min(max(point.x, bounds.minX), bounds.maxX),
+            y: min(max(point.y, bounds.minY), bounds.maxY)
         )
     }
 
@@ -1332,6 +1394,7 @@ private final class RegionSelectionView: NSView {
 
     private func commitSelection(_ localRect: NSRect) {
         guard localRect.width >= 4, localRect.height >= 4 else { return }
+        guard canBeginSelection() else { return }
         lockedRect = localRect
         helpHint.isHidden = true
 
@@ -1590,7 +1653,7 @@ private final class RegionSelectionView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         MainThreadWatchdog.shared.noteMainAlive()
-        mouseLocal = convert(event.locationInWindow, from: nil)
+        mouseLocal = clampedLocalPoint(convert(event.locationInWindow, from: nil))
         updateCursor(at: mouseLocal)
         switch mode {
         case .detecting:
@@ -1603,6 +1666,11 @@ private final class RegionSelectionView: NSView {
     }
 
     private func updateHoverWindow(at local: NSPoint) {
+        guard isSelectionDisplay() else {
+            hoverWindow = nil
+            hoverElement = nil
+            return
+        }
         let global = NSPoint(
             x: targetScreen.frame.minX + local.x,
             y: targetScreen.frame.minY + local.y
@@ -1617,7 +1685,7 @@ private final class RegionSelectionView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        let loc = convert(event.locationInWindow, from: nil)
+        let loc = clampedLocalPoint(convert(event.locationInWindow, from: nil))
         mouseLocal = loc
 
         // review：边缘拉伸 / 内部移动（无编辑工具时）/ 或交给 canvas
@@ -1644,7 +1712,7 @@ private final class RegionSelectionView: NSView {
         }
         if mode == .resizing { return }
 
-        guard mode == .detecting else { return }
+        guard mode == .detecting, canBeginSelection() else { return }
 
         updateHoverWindow(at: loc)
         pressedWindow = hoverWindow
@@ -1656,7 +1724,7 @@ private final class RegionSelectionView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        let loc = convert(event.locationInWindow, from: nil)
+        let loc = clampedLocalPoint(convert(event.locationInWindow, from: nil))
         mouseLocal = loc
         dragCurrent = loc
 
@@ -1687,6 +1755,7 @@ private final class RegionSelectionView: NSView {
     }
 
     private func resetToDetecting() {
+        releaseSelection()
         mode = .detecting
         dragStart = nil
         dragCurrent = nil
@@ -1898,7 +1967,7 @@ private final class RegionSelectionView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        let end = convert(event.locationInWindow, from: nil)
+        let end = clampedLocalPoint(convert(event.locationInWindow, from: nil))
         mouseLocal = end
         dragCurrent = end
 
