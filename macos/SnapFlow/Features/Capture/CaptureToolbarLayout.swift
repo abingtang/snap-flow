@@ -1,6 +1,7 @@
 import Foundation
 
-/// 截图工具栏定位：优先框外下/右，其次框外上/左，四边都不够才进框内。
+/// 截图工具栏定位：编辑栏贴在选区下方并右对齐，动作栏贴在选区右侧并底对齐。
+/// 对应外侧贴到屏幕边缘时，改放到选区框内右下角；两边都在框内时互相错开。
 enum CaptureToolbarLayout {
     struct Request {
         var bounds: NSRect
@@ -21,18 +22,6 @@ enum CaptureToolbarLayout {
         var actionInside: Bool
     }
 
-    enum VerticalSlot: Equatable {
-        case below
-        case above
-        case inside
-    }
-
-    enum HorizontalSlot: Equatable {
-        case right
-        case left
-        case inside
-    }
-
     static func frames(for request: Request) -> Result {
         let inset = request.edgeInset
         let gap = request.gap
@@ -44,19 +33,12 @@ enum CaptureToolbarLayout {
         let extraOptions = request.showsOptions ? gap + optionsSize.height : 0
         let editorClusterHeight = editorSize.height + extraOptions
 
-        let fitsBelow = rect.minY - gap - editorClusterHeight >= inset
-        let fitsAbove = rect.maxY + gap + editorClusterHeight <= bounds.height - inset
-        let fitsRight = rect.maxX + gap + actionSize.width <= bounds.width - inset
-        let fitsLeft = rect.minX - gap - actionSize.width >= inset
-
-        let vertical: VerticalSlot = fitsBelow ? .below : (fitsAbove ? .above : .inside)
-        let horizontal: HorizontalSlot = fitsRight ? .right : (fitsLeft ? .left : .inside)
-        let editorInside = vertical == .inside
-        let actionInside = horizontal == .inside
+        let editorInside = rect.minY - gap - editorClusterHeight < inset
+        let actionInside = rect.maxX + gap + actionSize.width > bounds.width - inset
 
         let editorX = clampedX(
             width: editorSize.width,
-            right: rect.maxX,
+            right: editorInside ? rect.maxX - gap : rect.maxX,
             boundsWidth: bounds.width,
             inset: inset
         )
@@ -66,70 +48,50 @@ enum CaptureToolbarLayout {
             boundsWidth: bounds.width,
             inset: inset
         )
-
-        let editorY: CGFloat
-        let optionsY: CGFloat
-        switch vertical {
-        case .below:
-            editorY = rect.minY - editorSize.height - gap
-            optionsY = editorY - optionsSize.height - gap
-        case .above:
-            editorY = rect.maxY + gap
-            optionsY = editorY + editorSize.height + gap
-        case .inside:
-            editorY = rect.minY + gap
-            optionsY = editorY + editorSize.height + gap
-        }
-
-        let actionX: CGFloat
-        let actionY: CGFloat
-        switch horizontal {
-        case .right:
-            actionX = rect.maxX + gap
-            actionY = rect.minY
-        case .left:
-            actionX = rect.minX - gap - actionSize.width
-            actionY = rect.minY
-        case .inside:
-            actionX = clampedX(
+        let actionX = actionInside
+            ? clampedX(
                 width: actionSize.width,
                 right: rect.maxX - gap,
                 boundsWidth: bounds.width,
                 inset: inset
             )
-            actionY = rect.minY + gap
+            : min(
+                max(rect.maxX + gap, inset),
+                max(inset, bounds.width - actionSize.width - inset)
+            )
+
+        var editorFrame = NSRect(
+            x: editorX,
+            y: editorInside ? rect.minY + gap : rect.minY - editorSize.height - gap,
+            width: editorSize.width,
+            height: editorSize.height
+        )
+        clampY(&editorFrame, boundsHeight: bounds.height, inset: inset)
+
+        var optionsFrame = NSRect.zero
+        if request.showsOptions {
+            optionsFrame = NSRect(
+                x: optionsX,
+                y: editorInside
+                    ? editorFrame.maxY + gap
+                    : editorFrame.minY - gap - optionsSize.height,
+                width: optionsSize.width,
+                height: optionsSize.height
+            )
+            clampY(&optionsFrame, boundsHeight: bounds.height, inset: inset)
         }
 
-        var editorFrame = NSRect(origin: NSPoint(x: editorX, y: editorY), size: editorSize)
-        var actionFrame = NSRect(origin: NSPoint(x: actionX, y: actionY), size: actionSize)
-        var optionsFrame = request.showsOptions
-            ? NSRect(origin: NSPoint(x: optionsX, y: optionsY), size: optionsSize)
-            : .zero
-
-        if editorInside {
-            editorFrame.origin.y = rect.minY + gap
-            clampY(&editorFrame, boundsHeight: bounds.height, inset: inset)
-            if request.showsOptions {
-                optionsFrame.origin.y = editorFrame.maxY + gap
-                clampY(&optionsFrame, boundsHeight: bounds.height, inset: inset)
-            }
-            if actionInside {
-                actionFrame.origin.y = (request.showsOptions ? optionsFrame.maxY : editorFrame.maxY) + gap
-                clampY(&actionFrame, boundsHeight: bounds.height, inset: inset)
-                if request.showsOptions {
-                    optionsFrame.origin.y = editorFrame.maxY + gap
-                    actionFrame.origin.y = optionsFrame.maxY + gap
-                    clampY(&optionsFrame, boundsHeight: bounds.height, inset: inset)
-                    clampY(&actionFrame, boundsHeight: bounds.height, inset: inset)
-                }
-            }
-        } else {
-            clampY(&editorFrame, boundsHeight: bounds.height, inset: inset)
-            if request.showsOptions {
-                clampY(&optionsFrame, boundsHeight: bounds.height, inset: inset)
-            }
-            clampY(&actionFrame, boundsHeight: bounds.height, inset: inset)
+        var actionFrame = NSRect(
+            x: actionX,
+            y: actionInside ? rect.minY + gap : rect.minY,
+            width: actionSize.width,
+            height: actionSize.height
+        )
+        if editorInside && actionInside {
+            let stackTop = request.showsOptions ? optionsFrame.maxY : editorFrame.maxY
+            actionFrame.origin.y = stackTop + gap
         }
+        clampY(&actionFrame, boundsHeight: bounds.height, inset: inset)
 
         return Result(
             editor: editorFrame,

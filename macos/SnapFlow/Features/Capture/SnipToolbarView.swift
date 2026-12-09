@@ -103,6 +103,10 @@ final class SnipToolbarView: NSView {
         relayout(to: nil)
     }
 
+    func setOverlapsSelection(_ overlaps: Bool) {
+        SnipStyle.applyToolbarBackground(to: self, overlapsSelection: overlaps)
+    }
+
     private func buildLegacyLayout() {
         appendAnnotateTools(to: annotationRow)
         annotationRow.addArrangedSubview(makeSeparator())

@@ -19,6 +19,7 @@ final class PanelPresenter {
     private var pinnedOCRMonitors: [ObjectIdentifier: Any] = [:]
 
     private var translatePanel: ClipboardPanel?
+    private var translateHosting: NSHostingView<TranslatePopupView>?
     private var translateSession: TranslatePopupSession?
     private var translateTasks: [Task<Void, Never>] = []
     private var translateGeneration = UUID()
@@ -418,6 +419,7 @@ final class PanelPresenter {
     }
 
     private func closeOCRSession(_ session: OCRResultSession) {
+        SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.ocrResultKey(session))
         if ocrSession === session {
             closeUnpinnedOCR()
             return
@@ -439,6 +441,9 @@ final class PanelPresenter {
     }
 
     private func closeUnpinnedOCR() {
+        if let session = ocrSession {
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.ocrResultKey(session))
+        }
         removeOCRKeyMonitor(pinned: false)
         if let panel = ocrPanel {
             let id = ObjectIdentifier(panel)
@@ -662,13 +667,14 @@ final class PanelPresenter {
         panel.isMovable = popupPosition != .statusItem
         panel.isMovableByWindowBackground = popupPosition != .statusItem
 
-        let hosting = NSHostingView(rootView: themed(view))
+        let hosting = NSHostingView(rootView: view)
         // 禁止 SwiftUI 根据内容不断更新窗口 min/max，打断约束死循环
         hosting.sizingOptions = []
         panel.contentView = hosting
         panel.setContentSize(size)
         panel.setFrame(targetFrame, display: true)
         translatePanel = panel
+        translateHosting = hosting
 
         panel.orderFrontRegardless()
         if popupPosition == .statusItem {
@@ -726,7 +732,8 @@ final class PanelPresenter {
                 self?.relayoutTranslatePanel(for: session)
             },
             panelMaxHeight: panelMaxHeight,
-            panelHeight: panelHeight
+            panelHeight: panelHeight,
+            appearanceSettings: container?.settings
         )
     }
 
@@ -748,9 +755,15 @@ final class PanelPresenter {
             panelMaxHeight: maxH,
             panelHeight: newH
         )
-        let hosting = NSHostingView(rootView: themed(view))
-        hosting.sizingOptions = []
-        panel.contentView = hosting
+        if let hosting = translateHosting {
+            // 只更新同一个 HostingView，保留 NSTextView/Coordinator 的身份和焦点。
+            hosting.rootView = view
+        } else {
+            let hosting = NSHostingView(rootView: view)
+            hosting.sizingOptions = []
+            panel.contentView = hosting
+            translateHosting = hosting
+        }
 
         var frame = panel.frame
         let previousBottom = frame.minY
@@ -1341,6 +1354,9 @@ final class PanelPresenter {
     }
 
     private func closeScreenTranslateResult(_ session: ScreenTranslateResultSession) {
+        SystemSpeechController.shared.stop(
+            whereKeyHasPrefix: SystemSpeechController.screenKeyPrefix(session) + ":"
+        )
         if screenTranslateResultSession === session {
             closeUnpinnedScreenTranslateResult()
             return
@@ -1361,6 +1377,11 @@ final class PanelPresenter {
     }
 
     private func closeUnpinnedScreenTranslateResult() {
+        if let session = screenTranslateResultSession {
+            SystemSpeechController.shared.stop(
+                whereKeyHasPrefix: SystemSpeechController.screenKeyPrefix(session) + ":"
+            )
+        }
         removeSTRKeyMonitor()
         if let panel = screenTranslateResultPanel {
             let id = ObjectIdentifier(panel)
@@ -2141,6 +2162,7 @@ final class PanelPresenter {
     }
 
     private func closeTranslate() {
+        SystemSpeechController.shared.stop(whereKeyHasPrefix: SystemSpeechController.popupKeyPrefix)
         // 关窗即取消进行中的翻译（含 loading 时点外部 / Esc）
         translateTasks.forEach { $0.cancel() }
         translateTasks.removeAll()
@@ -2160,6 +2182,7 @@ final class PanelPresenter {
             panel.orderOut(nil)
         }
         translatePanel = nil
+        translateHosting = nil
         translateSession = nil
         // 菜单栏高亮仅在剪切板未开时收回
         if clipboardPanel == nil {
@@ -2168,6 +2191,7 @@ final class PanelPresenter {
     }
 
     private func closeOverlay() {
+        SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.overlayKey)
         screenTranslateSession?.isClosed = true
         container?.translation.cancelInFlight()
         overlayPanel?.contentView = nil

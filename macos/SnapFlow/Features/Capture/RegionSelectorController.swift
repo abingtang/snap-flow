@@ -1194,6 +1194,10 @@ private final class RegionSelectionView: NSView {
         let actionFrame = placed.action
         let optionsFrame = placed.options
 
+        toolbar.setOverlapsSelection(placed.editorInside)
+        actionToolbar.setOverlapsSelection(placed.actionInside)
+        optionsBar.setOverlapsSelection(placed.editorInside)
+
         toolbar.isHidden = false
         toolbar.frame = editorFrame
         toolbar.needsLayout = true

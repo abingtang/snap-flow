@@ -827,6 +827,20 @@ private struct TranslationHistoryDetailContent: View {
                     ) {
                         container.workflows.copyHistoryTextToPasteboard(record.primaryTranslation)
                     }
+                    if !record.primaryTranslation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        let speech = SystemSpeechController.shared
+                        let speechKey = SystemSpeechController.historyKey(record.id)
+                        HistoryArchiveIconButton(
+                            systemName: speech.symbol(for: speechKey),
+                            help: speech.help(for: speechKey, idle: L10n.string("朗读主译文"))
+                        ) {
+                            speech.toggle(
+                                key: speechKey,
+                                text: record.primaryTranslation,
+                                languageSelection: record.targetSelection
+                            )
+                        }
+                    }
                     HistoryArchiveIconButton(
                         systemName: isFavorited ? "star.fill" : "star",
                         help: isFavorited ? L10n.string("取消收藏") : L10n.string("收藏主译文"),
@@ -886,6 +900,12 @@ private struct TranslationHistoryDetailContent: View {
         }
         .scrollIndicators(.never)
         .overlayScrollersPreferred()
+        .onChange(of: record.id) { previous, _ in
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.historyKey(previous))
+        }
+        .onDisappear {
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.historyKey(record.id))
+        }
     }
 
     private func serviceBody(_ service: TranslationServiceSnapshot) -> String {

@@ -22,6 +22,7 @@ final class TranslationSessionHost {
         let myID = requestID
 
         return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<[String], Error>) in
+            model.cancelCurrentRequest()
             if let previous = model.pending {
                 model.pending = nil
                 previous.resume(throwing: TranslationServiceError.failed(L10n.string("上一次翻译已取消")))
@@ -54,9 +55,9 @@ final class TranslationSessionHost {
 
     func invalidate() {
         requestID &+= 1
+        model.cancelCurrentRequest()
         guard let pending = model.pending else { return }
         model.pending = nil
-        resetPanel()
         pending.resume(throwing: CancellationError())
     }
 
@@ -66,16 +67,9 @@ final class TranslationSessionHost {
 
     private func failPendingIfNeeded(requestID: UInt64, error: Error) {
         guard let pending = model.pending, pending.requestID == requestID else { return }
+        model.cancelCurrentRequest()
         model.pending = nil
-        resetPanel()
         pending.resume(throwing: error)
-    }
-
-    private func resetPanel() {
-        model.configuration = nil
-        panel?.contentView = nil
-        panel?.orderOut(nil)
-        panel = nil
     }
 
     private func ensurePanel() {
@@ -158,6 +152,7 @@ final class HostModel: ObservableObject {
     var pending: TranslationPendingBox?
     private var source: Locale.Language?
     private var target: Locale.Language?
+    private var activeSession: TranslationSession?
 
     @discardableResult
     func prepare(
@@ -180,9 +175,29 @@ final class HostModel: ObservableObject {
         pending
     }
 
-    func finish(_ job: TranslationPendingBox) {
+    func start(_ session: TranslationSession, for job: TranslationPendingBox) -> Bool {
+        guard pending === job else { return false }
+        activeSession = session
+        return true
+    }
+
+    func cancelCurrentRequest() {
+        let shouldClearConfiguration = pending != nil || activeSession != nil
+        if #available(macOS 26.0, *) {
+            activeSession?.cancel()
+        }
+        activeSession = nil
+        if shouldClearConfiguration {
+            configuration = nil
+        }
+    }
+
+    func finish(_ job: TranslationPendingBox, session: TranslationSession? = nil) {
         guard pending === job else { return }
         pending = nil
+        if session == nil || activeSession === session {
+            activeSession = nil
+        }
     }
 }
 
@@ -204,6 +219,14 @@ private struct TranslationHostView: View {
             return
         }
 
+        let canStart = await MainActor.run { model.start(session, for: job) }
+        guard canStart else {
+            if #available(macOS 26.0, *) {
+                session.cancel()
+            }
+            return
+        }
+
         nonisolated(unsafe) let sessionRef = session
         let texts = job.texts
 
@@ -211,14 +234,15 @@ private struct TranslationHostView: View {
             var ordered: [String] = []
             ordered.reserveCapacity(texts.count)
             for text in texts {
+                try Task.checkCancellation()
                 let response = try await sessionRef.translate(text)
                 ordered.append(response.targetText)
             }
-            await MainActor.run { model.finish(job) }
+            await MainActor.run { model.finish(job, session: session) }
             job.resume(returning: ordered)
         } catch {
             NSLog("[SnapFlow] translationTask error: \(error.localizedDescription)")
-            await MainActor.run { model.finish(job) }
+            await MainActor.run { model.finish(job, session: session) }
             job.resume(throwing: error)
         }
     }

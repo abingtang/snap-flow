@@ -11,6 +11,11 @@ struct TranslationServiceCardsView: View {
     var onOpenSettings: (() -> Void)? = nil
     /// 收藏当前译文文本
     var onFavorite: ((String) -> Void)? = nil
+    /// 朗读键前缀，用来区分同时打开的多个结果窗。
+    var speechKeyPrefix: String = "screen"
+    /// 目标语言选择（`system` 或 BCP-47）。空则按译文文本检测。
+    var speechLanguageSelection: String? = nil
+    var onSpeechFallback: (String) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
@@ -19,11 +24,14 @@ struct TranslationServiceCardsView: View {
                     TranslationServiceResultCard(
                         item: item,
                         canRetranslate: canRetranslate,
+                        speechKeyPrefix: speechKeyPrefix,
+                        speechLanguageSelection: speechLanguageSelection,
                         onCopy: onCopy,
                         onRetranslate: onRetranslate,
                         onRetryService: onRetryService,
                         onOpenSettings: onOpenSettings,
-                        onFavorite: onFavorite
+                        onFavorite: onFavorite,
+                        onSpeechFallback: onSpeechFallback
                     )
                 }
             }
@@ -33,15 +41,18 @@ struct TranslationServiceCardsView: View {
     }
 }
 
-/// 单张服务译文卡：折叠标题 + 正文 / 状态 + 复制 / 重新翻译 / 收藏
+/// 单张服务译文卡：折叠标题 + 正文 / 状态 + 复制 / 朗读 / 重新翻译 / 收藏
 struct TranslationServiceResultCard: View {
     @Bindable var item: TranslateServiceResultItem
     var canRetranslate: Bool = true
+    var speechKeyPrefix: String = "screen"
+    var speechLanguageSelection: String? = nil
     var onCopy: (String) -> Void
     var onRetranslate: (() -> Void)? = nil
     var onRetryService: ((String) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
     var onFavorite: ((String) -> Void)? = nil
+    var onSpeechFallback: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -154,6 +165,8 @@ struct TranslationServiceResultCard: View {
                     )
                     .disabled(item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
+                    speakTranslationButton
+
                     if let onRetranslate {
                         OCRChromeIconButton(
                             symbol: "arrow.clockwise",
@@ -210,6 +223,32 @@ struct TranslationServiceResultCard: View {
                         .strokeBorder(AppTheme.border, lineWidth: 1)
                 }
         )
+        .onChange(of: item.text) { _, _ in
+            SystemSpeechController.shared.stopIfSpeaking(speechKey)
+        }
+    }
+
+    private var speechKey: String {
+        SystemSpeechController.cardKey(prefix: speechKeyPrefix, id: item.id)
+    }
+
+    private var speakTranslationButton: some View {
+        let speech = SystemSpeechController.shared
+        let key = speechKey
+        return OCRChromeIconButton(
+            symbol: speech.symbol(for: key),
+            tooltip: speech.help(for: key, idle: L10n.string("朗读译文")),
+            isDisabled: item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ) {
+            let result = speech.toggle(
+                key: key,
+                text: item.text,
+                languageSelection: speechLanguageSelection
+            )
+            if case .started(true) = result {
+                onSpeechFallback(L10n.string("未找到该语言的系统语音"))
+            }
+        }
     }
 }
 

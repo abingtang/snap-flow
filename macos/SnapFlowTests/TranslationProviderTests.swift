@@ -124,6 +124,37 @@ final class TranslationProviderTests: XCTestCase {
         }
     }
 
+    func testTranslationSerialGateCancellationKeepsActiveRequestExclusive() async {
+        let gate = TranslationSerialGate()
+        let firstAcquired = await gate.acquire()
+        XCTAssertTrue(firstAcquired)
+
+        let waiter = Task { @MainActor in
+            await gate.acquire()
+        }
+        for _ in 0..<100 where gate.waitingCount == 0 {
+            await Task.yield()
+        }
+        guard gate.waitingCount == 1 else {
+            waiter.cancel()
+            gate.release()
+            _ = await waiter.value
+            XCTFail("Expected the second request to wait for the active request")
+            return
+        }
+
+        gate.cancelQueued()
+        let waiterAcquired = await waiter.value
+        XCTAssertFalse(waiterAcquired)
+        XCTAssertTrue(gate.isBusy, "Cancelling queued work must not unlock the active request")
+
+        gate.release()
+        XCTAssertFalse(gate.isBusy)
+        let nextAcquired = await gate.acquire()
+        XCTAssertTrue(nextAcquired)
+        gate.release()
+    }
+
     func testServiceSettingsLayoutUsesSplitAtMinimumWidth() {
         XCTAssertFalse(ServiceSettingsLayoutMode.usesSplit(width: 599))
         XCTAssertTrue(ServiceSettingsLayoutMode.usesSplit(width: 600))

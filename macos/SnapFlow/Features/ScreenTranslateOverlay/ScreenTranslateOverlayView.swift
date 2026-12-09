@@ -223,6 +223,9 @@ struct ScreenTranslateOverlayView: View {
             alignment: .topTrailing
         )
         .background(Color.clear)
+        .onChange(of: overlayReadableText) { _, _ in
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.overlayKey)
+        }
     }
 
     private var translatedSelection: some View {
@@ -376,14 +379,30 @@ struct ScreenTranslateOverlayView: View {
         .offset(x: frame.minX, y: frame.minY)
     }
 
-    private func copyAllOverlayText() {
-        let text = session.lines
+    private var overlayReadableText: String {
+        session.lines
             .map { session.displayText(for: $0) }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
+    }
+
+    private func copyAllOverlayText() {
         let hint = session.hasTranslatedContent ? L10n.string("已复制全部译文") : L10n.string("已复制全部原文")
-        copyOverlayText(text, hint: hint)
+        copyOverlayText(overlayReadableText, hint: hint)
+    }
+
+    private func speakOverlayText() {
+        let speech = SystemSpeechController.shared
+        let selection = session.hasTranslatedContent ? session.targetLanguage : session.sourceLanguage
+        let result = speech.toggle(
+            key: SystemSpeechController.overlayKey,
+            text: overlayReadableText,
+            languageSelection: selection
+        )
+        if case .started(true) = result {
+            session.flash(L10n.string("未找到该语言的系统语音"))
+        }
     }
 
     private func copyOverlayText(_ text: String, hint: String) {
@@ -522,10 +541,26 @@ struct ScreenTranslateOverlayView: View {
             }
 
             ScreenTranslateToolbarButton(
+                symbol: SystemSpeechController.shared.symbol(for: SystemSpeechController.overlayKey),
+                help: SystemSpeechController.shared.help(
+                    for: SystemSpeechController.overlayKey,
+                    idle: session.hasTranslatedContent
+                        ? L10n.string("朗读全部译文")
+                        : L10n.string("朗读全部原文")
+                ),
+                style: .icon,
+                disabled: !SystemSpeechController.shared.isSpeaking(SystemSpeechController.overlayKey)
+                    && (session.isShowingOriginal || !session.hasOverlayText)
+            ) {
+                speakOverlayText()
+            }
+
+            ScreenTranslateToolbarButton(
                 symbol: session.hasTranslatedContent ? "arrow.clockwise" : "globe",
                 help: retranslateHelp,
                 style: .icon
             ) {
+                SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.overlayKey)
                 actions.onRetranslate(session)
             }
 

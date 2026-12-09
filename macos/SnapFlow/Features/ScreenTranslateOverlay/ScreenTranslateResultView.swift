@@ -274,6 +274,7 @@ struct ScreenTranslateResultView: View {
     var settings: SettingsStore? = nil
     @FocusState private var isOCRFocused: Bool
     @State private var hoverCopyOCR = false
+    @State private var hoverSpeakOCR = false
 
     /// 上图 / 下 OCR 比例（约 58 / 42）
     private let imageFlex: CGFloat = 0.58
@@ -286,6 +287,14 @@ struct ScreenTranslateResultView: View {
         }
         .resultPanelChrome()
         .frame(minWidth: session.showLeftPanel ? 860 : 420, minHeight: 480)
+        .onChange(of: session.ocrText) { _, _ in
+            SystemSpeechController.shared.stopIfSpeaking(ocrSpeechKey)
+        }
+        .onChange(of: session.isRecognizing) { _, recognizing in
+            if recognizing {
+                SystemSpeechController.shared.stopIfSpeaking(ocrSpeechKey)
+            }
+        }
     }
 
     // MARK: Header（对齐 OCR 结果窗）
@@ -465,6 +474,7 @@ struct ScreenTranslateResultView: View {
                     case .ended: updateHandCursor(false)
                     }
                 }
+                speakOCRButton
 
                 if session.sourceSelection == TranslationLanguage.autoSourceToken,
                    !session.ocrText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -520,10 +530,12 @@ struct ScreenTranslateResultView: View {
                     session.swapDirection()
                     actions.onTargetLanguageChanged(session.targetSelection)
                     // 交换后立即再译（目标已变）
+                    stopSpeech()
                     actions.onRetranslate()
                 },
                 onRetranslate: {
                     session.refreshDetectedLanguage()
+                    stopSpeech()
                     actions.onRetranslate()
                 }
             )
@@ -573,10 +585,19 @@ struct ScreenTranslateResultView: View {
                     },
                     onRetranslate: {
                         session.refreshDetectedLanguage()
+                        stopSpeech()
                         actions.onRetranslate()
                     },
-                    onRetryService: actions.onRetryService,
-                    onOpenSettings: actions.onOpenSettings
+                    onRetryService: { id in
+                        stopSpeech()
+                        actions.onRetryService(id)
+                    },
+                    onOpenSettings: actions.onOpenSettings,
+                    speechKeyPrefix: speechKeyPrefix,
+                    speechLanguageSelection: session.targetSelection,
+                    onSpeechFallback: { message in
+                        session.flash(message)
+                    }
                 )
             }
         }
@@ -625,11 +646,61 @@ struct ScreenTranslateResultView: View {
         }
     }
 
+    private var speechKeyPrefix: String {
+        SystemSpeechController.screenKeyPrefix(session)
+    }
+
+    private var ocrSpeechKey: String {
+        SystemSpeechController.screenOCRKey(session)
+    }
+
+    private var speakOCRButton: some View {
+        let speech = SystemSpeechController.shared
+        let key = ocrSpeechKey
+        let isEmpty = session.ocrText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hovered = hoverSpeakOCR && !isEmpty
+        return Button {
+            let result = speech.toggle(
+                key: key,
+                text: session.ocrText,
+                languageSelection: session.sourceSelection
+            )
+            if case .started(true) = result {
+                session.flash(L10n.string("未找到该语言的系统语音"))
+            }
+        } label: {
+            Image(systemName: speech.symbol(for: key))
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 26, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(AppTheme.textPrimary.opacity(hovered ? 0.14 : 0.08))
+                )
+                .foregroundStyle(AppTheme.textPrimary.opacity(isEmpty ? 0.35 : 0.85))
+        }
+        .buttonStyle(.plain)
+        .disabled(isEmpty)
+        .help(speech.help(for: key, idle: L10n.string("朗读 OCR 原文")))
+        .onHover { hoverSpeakOCR = $0 }
+        .onContinuousHover { phase in
+            guard !isEmpty else { return }
+            switch phase {
+            case .active: updateHandCursor(true)
+            case .ended: updateHandCursor(false)
+            }
+        }
+    }
+
+    private func stopSpeech() {
+        SystemSpeechController.shared.stop(whereKeyHasPrefix: speechKeyPrefix + ":")
+    }
+
     private func performStateAction(_ action: ScreenTranslateResultErrorAction) {
         switch action {
         case .retryOCR:
             actions.onRetryOCR()
         case .retranslate:
+            stopSpeech()
             actions.onRetranslate()
         case .openOCRSettings:
             actions.onOpenOCRSettings()

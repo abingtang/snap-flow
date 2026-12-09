@@ -142,6 +142,14 @@ struct OCRResultView: View {
                 isTextFocused = true
             }
         }
+        .onChange(of: session.text) { _, _ in
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.ocrResultKey(session))
+        }
+        .onChange(of: session.isRecognizing) { _, recognizing in
+            if recognizing {
+                SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.ocrResultKey(session))
+            }
+        }
     }
 
     // MARK: Header
@@ -301,6 +309,7 @@ struct OCRResultView: View {
                 OCRChromeIconButton(symbol: "doc.on.doc", tooltip: L10n.string("复制全部文本")) {
                     copyAll()
                 }
+                speakOCRTextButton
                 OCRChromeIconButton(
                     symbol: "arrow.clockwise",
                     tooltip: ocrTooltip(L10n.string("重试识别（对当前图）"), .ocrRetry)
@@ -311,6 +320,7 @@ struct OCRResultView: View {
                     symbol: "globe",
                     tooltip: L10n.string("翻译（打开截图翻译窗，不重新识别）")
                 ) {
+                    SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.ocrResultKey(session))
                     actions.onTranslate()
                 }
                 OCRChromeIconButton(
@@ -453,6 +463,25 @@ struct OCRResultView: View {
             return settings.tooltip(title, action: action)
         }
         return ShortcutDisplay.tooltip(title, chord: action.defaultChord)
+    }
+
+    private var speakOCRTextButton: some View {
+        let speech = SystemSpeechController.shared
+        let key = SystemSpeechController.ocrResultKey(session)
+        return OCRChromeIconButton(
+            symbol: speech.symbol(for: key),
+            tooltip: speech.help(for: key, idle: L10n.string("朗读全部文本")),
+            isDisabled: session.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ) {
+            let result = speech.toggle(
+                key: key,
+                text: session.text,
+                languageSelection: TranslationLanguage.autoSourceToken
+            )
+            if case .started(true) = result {
+                session.flash(L10n.string("未找到该语言的系统语音"))
+            }
+        }
     }
 
     private func copyAll() {

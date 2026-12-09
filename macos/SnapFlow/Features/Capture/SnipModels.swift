@@ -46,6 +46,12 @@ enum SnipStyle {
     static let labelBG = NSColor.black.withAlphaComponent(0.75)
     static let labelFG = NSColor.white
     static let toolbarBG = AppTheme.nsCaptureBarBackground.withAlphaComponent(0.92)
+    /// 压在截图内容上时底色半透明，图标不跟着变淡。
+    static let toolbarBGInside = AppTheme.nsCaptureBarBackground.withAlphaComponent(0.5)
+
+    static func applyToolbarBackground(to view: NSView, overlapsSelection: Bool) {
+        view.layer?.backgroundColor = (overlapsSelection ? toolbarBGInside : toolbarBG).cgColor
+    }
     /// 操作提示卡片底色（可四角避让）
     static let helpBG = NSColor(calibratedWhite: 0.10, alpha: 0.82)
 }

@@ -29,8 +29,11 @@ struct TranslatePopupView: View {
     var panelMaxHeight: CGFloat = 560
     /// 当前 NSPanel 实际高度（与 setFrame 一致）
     var panelHeight: CGFloat = 400
+    /// 划词翻译浮窗使用的全局外观设置。
+    var appearanceSettings: SettingsStore? = nil
 
     @State private var hoverCopySource = false
+    @State private var hoverSpeakSource = false
     @State private var hoverFavoriteSource = false
     @State private var hoverRetranslateSource = false
     @State private var hoverSwap = false
@@ -100,12 +103,14 @@ struct TranslatePopupView: View {
             keyMonitor = nil
         }
         .onChange(of: session.sourceText) { _, _ in
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.popupSourceKey)
             // 输入中不立刻 relayout（避免重建 HostingView 丢焦点）；防抖翻译完成后 Presenter 会 relayout
             if !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 session.sourceStatusMessage = nil
             }
             scheduleSourceDebouncedTranslate()
         }
+        .snapFlowAppearance(settings: appearanceSettings)
     }
 
     // MARK: - LayoutBudget
@@ -349,6 +354,25 @@ struct TranslatePopupView: View {
                 ) {
                     copy(session.sourceText, hint: L10n.string("已复制原文"))
                 }
+                iconButton(
+                    systemImage: SystemSpeechController.shared.symbol(for: SystemSpeechController.popupSourceKey),
+                    help: SystemSpeechController.shared.help(
+                        for: SystemSpeechController.popupSourceKey,
+                        idle: L10n.string("朗读原文")
+                    ),
+                    hovering: $hoverSpeakSource,
+                    style: .plain,
+                    disabled: session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ) {
+                    let result = SystemSpeechController.shared.toggle(
+                        key: SystemSpeechController.popupSourceKey,
+                        text: session.sourceText,
+                        languageSelection: session.sourceSelection
+                    )
+                    if case .started(true) = result {
+                        session.flash(L10n.string("未找到该语言的系统语音"))
+                    }
+                }
 
                 if session.sourceSelection == TranslationLanguage.autoSourceToken,
                    !session.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -395,7 +419,7 @@ struct TranslatePopupView: View {
                     style: .plain,
                     disabled: !session.canRetranslate || session.isTranslating
                 ) {
-                    onRetranslate()
+                    requestRetranslate()
                 }
             }
             .padding(.horizontal, 8)
@@ -418,13 +442,13 @@ struct TranslatePopupView: View {
                 options: TranslatePopupLanguageOption.sourceOptions
             ) { code in
                 session.sourceSelection = code
-                onRetranslate()
+                requestRetranslate()
             }
 
             Button {
                 session.swapDirection()
                 onTargetSelectionChanged(session.targetSelection)
-                onRetranslate()
+                requestRetranslate()
             } label: {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.system(size: 12, weight: .semibold))
@@ -455,7 +479,7 @@ struct TranslatePopupView: View {
             ) { code in
                 session.targetSelection = code
                 onTargetSelectionChanged(code)
-                onRetranslate()
+                requestRetranslate()
             }
         }
         .frame(height: Self.directionBarHeight)
@@ -617,15 +641,19 @@ struct TranslatePopupView: View {
                     ) {
                         copy(item.text, hint: L10n.string("已复制译文"))
                     }
+                    speakTranslationButton(for: item)
                     ServiceFooterIconButton(
                         systemImage: "arrow.clockwise",
                         help: item.isRetryable ? L10n.string("重试此服务") : L10n.string("重新翻译"),
                         disabled: !session.canRetranslate || item.isLoading
                     ) {
                         if item.isRetryable, let onRetryService {
+                            SystemSpeechController.shared.stopIfSpeaking(
+                                SystemSpeechController.popupCardKey(item.id)
+                            )
                             onRetryService(item.id)
                         } else {
-                            onRetranslate()
+                            requestRetranslate()
                         }
                     }
                     if item.canOpenSettings, let onOpenSettings {
@@ -660,6 +688,33 @@ struct TranslatePopupView: View {
         .clipped()
         .background(blockBackground)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onChange(of: item.text) { _, _ in
+            SystemSpeechController.shared.stopIfSpeaking(SystemSpeechController.popupCardKey(item.id))
+        }
+    }
+
+    private func speakTranslationButton(for item: TranslateServiceResultItem) -> some View {
+        let speech = SystemSpeechController.shared
+        let key = SystemSpeechController.popupCardKey(item.id)
+        return ServiceFooterIconButton(
+            systemImage: speech.symbol(for: key),
+            help: speech.help(for: key, idle: L10n.string("朗读译文")),
+            disabled: item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ) {
+            let result = speech.toggle(
+                key: key,
+                text: item.text,
+                languageSelection: session.targetSelection
+            )
+            if case .started(true) = result {
+                session.flash(L10n.string("未找到该语言的系统语音"))
+            }
+        }
+    }
+
+    private func requestRetranslate() {
+        SystemSpeechController.shared.stop(whereKeyHasPrefix: SystemSpeechController.popupKeyPrefix)
+        onRetranslate()
     }
 
     @ViewBuilder
@@ -816,7 +871,7 @@ struct TranslatePopupView: View {
             guard !Task.isCancelled else { return }
             session.refreshDetectedLanguage()
             guard session.canRetranslate else { return }
-            onRetranslate()
+            requestRetranslate()
         }
     }
 
@@ -908,7 +963,7 @@ struct TranslatePopupView: View {
                    event.keyCode == 36,
                    session.canRetranslate
                 {
-                    onRetranslate()
+                    requestRetranslate()
                     return nil
                 }
                 return event
@@ -927,7 +982,7 @@ struct TranslatePopupView: View {
                event.keyCode == 36,
                session.canRetranslate
             {
-                onRetranslate()
+                requestRetranslate()
                 return nil
             }
             return event

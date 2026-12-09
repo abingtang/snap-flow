@@ -31,6 +31,60 @@ final class TranslationPartialUpdateGate {
     }
 }
 
+@MainActor
+final class TranslationSerialGate {
+    private var busy = false
+    private var waiters: [Waiter] = []
+
+    private final class Waiter {
+        var isCancelled = false
+        var continuation: CheckedContinuation<Void, Never>?
+    }
+
+    var isBusy: Bool { busy }
+    var waitingCount: Int { waiters.count }
+
+    func acquire() async -> Bool {
+        guard !Task.isCancelled else { return false }
+        if !busy {
+            busy = true
+            return true
+        }
+        let waiter = Waiter()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            waiter.continuation = continuation
+            waiters.append(waiter)
+        }
+        guard !waiter.isCancelled else { return false }
+        guard !Task.isCancelled else {
+            release()
+            return false
+        }
+        return true
+    }
+
+    func release() {
+        while !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            guard !next.isCancelled else { continue }
+            next.continuation?.resume()
+            next.continuation = nil
+            return
+        }
+        busy = false
+    }
+
+    func cancelQueued() {
+        let queued = waiters
+        waiters.removeAll()
+        for waiter in queued {
+            waiter.isCancelled = true
+            waiter.continuation?.resume()
+            waiter.continuation = nil
+        }
+    }
+}
+
 /// 统一翻译入口：路由系统翻译或已配置的第三方 Provider。
 @MainActor
 final class TranslationService: Translating {
@@ -41,8 +95,7 @@ final class TranslationService: Translating {
     private let cacheLimit = 500
 
     /// 串行门闩，避免并发 translationTask 互踩。
-    private var busy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private let serialGate = TranslationSerialGate()
 
     init(settings: SettingsStore, session: URLSession = .shared) {
         self.settings = settings
@@ -172,14 +225,14 @@ final class TranslationService: Translating {
 
         // 预检只拦截明确 unsupported；`.supported` 必须继续尝试真实 TranslationSession。
         // LanguageAvailability 常把「已装可用」报成 supported，硬拦会导致误报「未安装语言包」。
-        let resolvedPair = try Self.requireSupportedSystemPair(
-            await TranslationLanguage.resolvePair(
-                sourceCode: detectedSource,
-                targetCode: targetCodeRaw,
-                sampleText: sample,
-                useAutoSource: useAutoSource
-            )
+        let resolved = await TranslationLanguage.resolvePair(
+            sourceCode: detectedSource,
+            targetCode: targetCodeRaw,
+            sampleText: sample,
+            useAutoSource: useAutoSource
         )
+        try Task.checkCancellation()
+        let resolvedPair = try Self.requireSupportedSystemPair(resolved)
 
         // 源语：本地已检出则显式传入；标识符未识别时 pair 内静默 en，避免系统「无法自动检测」。
         // 按原文换行分段翻译，保留标题/空行/段落结构。
@@ -257,8 +310,8 @@ final class TranslationService: Translating {
             }
         }
 
-        await acquire()
-        defer { release() }
+        guard await serialGate.acquire() else { throw CancellationError() }
+        defer { serialGate.release() }
 
         func runHost(source: Locale.Language?) async throws -> [String] {
             if pendingSegTexts.isEmpty { return [] }
@@ -284,7 +337,7 @@ final class TranslationService: Translating {
         } catch let error as TranslationServiceError {
             throw error
         } catch is CancellationError {
-            throw TranslationServiceError.failed(L10n.string("翻译已取消"))
+            throw CancellationError()
         } catch {
             // 不再用 source:nil 重试：系统会弹「无法自动检测语言」，且与「识别为/未识别」标签不一致。
             let errorSource = (cacheSource == TranslationLanguage.autoSourceToken || cacheSource.isEmpty)
@@ -581,11 +634,7 @@ final class TranslationService: Translating {
     /// 取消进行中的系统翻译（解决卡在转圈时无法重试）。
     func cancelInFlight() {
         host.invalidate()
-        // 释放串行门闩上的等待者
-        while !waiters.isEmpty {
-            waiters.removeFirst().resume()
-        }
-        busy = false
+        serialGate.cancelQueued()
     }
 
     /// 设置页「验证」：用短句探测指定服务，允许验证尚未启用的完整配置。
@@ -768,23 +817,4 @@ final class TranslationService: Translating {
         }
     }
 
-    private func acquire() async {
-        if !busy {
-            busy = true
-            return
-        }
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            waiters.append(cont)
-        }
-        busy = true
-    }
-
-    private func release() {
-        if waiters.isEmpty {
-            busy = false
-        } else {
-            let next = waiters.removeFirst()
-            next.resume()
-        }
-    }
 }

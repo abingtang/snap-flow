@@ -121,6 +121,10 @@ final class AnnotateOptionsBar: NSView {
         rebuild(for: .none)
     }
 
+    func setOverlapsSelection(_ overlaps: Bool) {
+        SnipStyle.applyToolbarBackground(to: self, overlapsSelection: overlaps)
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 

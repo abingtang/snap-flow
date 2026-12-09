@@ -680,6 +680,17 @@ enum TranslationLanguage {
 
         let availability = LanguageAvailability()
         let supportedList = await cachedSupportedLanguages(using: availability)
+        func cancelledPair() -> ResolvedPair {
+            ResolvedPair(
+                sourceCode: fallbackSource,
+                targetCode: fallbackTarget,
+                sourceLanguage: Locale.Language(identifier: fallbackSource),
+                targetLanguage: Locale.Language(identifier: fallbackTarget),
+                availability: .unsupported,
+                useSystemSourceDetection: false
+            )
+        }
+        guard !Task.isCancelled else { return cancelledPair() }
 
         let targetCandidates = expandWithSupported(candidates(for: targetCode), supported: supportedList)
         // 目标按 identity 去重，减少 status 往返
@@ -704,6 +715,7 @@ enum TranslationLanguage {
         var installedSourcesForTarget: [String] = []
 
         for t in primaryTargets {
+            if Task.isCancelled { return cancelledPair() }
             let targetLang = Locale.Language(identifier: t)
 
             // 文本级状态只查主目标，避免每个 region 变体都跑一遍（慢）
@@ -712,6 +724,7 @@ enum TranslationLanguage {
                !sampleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             {
                 if let textStatus = try? await availability.status(for: sampleText, to: targetLang) {
+                    if Task.isCancelled { return cancelledPair() }
                     switch textStatus {
                     case .installed:
                         // 本地已检出源语 → 显式传入，避免系统再猜失败弹「无法自动检测」
@@ -741,6 +754,7 @@ enum TranslationLanguage {
                     from: Locale.Language(identifier: s),
                     to: targetLang
                 )
+                if Task.isCancelled { return cancelledPair() }
                 switch status {
                 case .installed:
                     // 自动源语：优先与检测结果同族的已装源语；否则收集后按种子顺序选
