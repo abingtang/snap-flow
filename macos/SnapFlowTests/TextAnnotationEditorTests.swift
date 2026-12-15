@@ -4,6 +4,34 @@ import XCTest
 
 @MainActor
 final class TextAnnotationEditorTests: XCTestCase {
+    func testUndoWhileDraggingLastStrokeRestoresToolbar() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 180),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let canvas = AnnotationCanvasView(frame: window.contentView!.bounds)
+        window.contentView = canvas
+        func event(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(mouseEvent(type, at: NSPoint(x: x, y: 70), in: window))
+        }
+        canvas.tool = .pen
+        canvas.mouseDown(with: try event(.leftMouseDown, 30))
+        canvas.mouseDragged(with: try event(.leftMouseDragged, 140))
+        canvas.mouseUp(with: try event(.leftMouseUp, 140))
+        canvas.tool = .none
+        canvas.mouseDown(with: try event(.leftMouseDown, 80))
+        canvas.mouseDragged(with: try event(.leftMouseDragged, 85))
+        XCTAssertTrue(canvas.isInteractionActive)
+        canvas.undo()
+        canvas.mouseUp(with: try event(.leftMouseUp, 85))
+        XCTAssertFalse(canvas.isInteractionActive)
+    }
+
+    func testUnannotatedImageReusesBase() {
+        let canvas = AnnotationCanvasView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        let image = splitColorImage()
+        canvas.baseImage = image
+        XCTAssertTrue(canvas.compositeImage() === image)
+    }
+
     func testSelectionFrameChangePreservesAnnotationScreenPosition() throws {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 240, height: 180),
@@ -82,7 +110,7 @@ final class TextAnnotationEditorTests: XCTestCase {
         canvas.mouseUp(with: try XCTUnwrap(mouseEvent(.leftMouseUp, at: NSPoint(x: 50, y: 60), in: window)))
 
         let image = try XCTUnwrap(canvas.compositeCGImage())
-        let color = try XCTUnwrap(pixelColor(in: image, x: 45, y: 50))
+        let color = try XCTUnwrap(pixelColor(in: image, x: image.width * 45 / 100, y: image.height / 2))
 
         XCTAssertGreaterThan(color.redComponent, 0.9)
         XCTAssertLessThan(color.greenComponent, 0.4)
@@ -116,13 +144,14 @@ final class TextAnnotationEditorTests: XCTestCase {
         XCTAssertEqual(canvas.strokes.last?.eraserMode, .rect)
 
         let image = try XCTUnwrap(canvas.compositeCGImage())
-        // 框选中心应露出底图红色
-        let erased = try XCTUnwrap(pixelColor(in: image, x: 60, y: 50))
+        // 画布为 120 × 100 点，按实际像素尺寸取样。x=45 位于擦除区的红色半边。
+        let middleY = image.height / 2
+        let erased = try XCTUnwrap(pixelColor(in: image, x: image.width * 45 / 120, y: middleY))
         XCTAssertGreaterThan(erased.redComponent, 0.9)
         XCTAssertLessThan(erased.greenComponent, 0.4)
 
         // 框选外的笔迹仍在（偏左）
-        let kept = try XCTUnwrap(pixelColor(in: image, x: 20, y: 50))
+        let kept = try XCTUnwrap(pixelColor(in: image, x: image.width * 20 / 120, y: middleY))
         XCTAssertLessThan(kept.redComponent, 0.5)
     }
 

@@ -28,7 +28,7 @@ SnapFlow macOS 使用 Swift 6、SwiftUI、AppKit、ScreenCaptureKit、Vision 和
 
 | 项目 | 当前值 |
 |------|--------|
-| 版本 | **0.0.8** |
+| 版本 | **0.0.9** |
 | 系统要求 | macOS 15.0 或更高版本 |
 | 技术栈 | Swift 6 · SwiftUI + AppKit · ScreenCaptureKit · Vision · Translation |
 | 发行架构 | Apple Silicon（`arm64`） |
@@ -53,6 +53,7 @@ Intel Mac 可以从源码构建。系统翻译能力取决于当前 macOS 版本
 | 翻译 | 使用 Apple Translation，以及已配置的云服务或模型服务翻译选中文本和截图。 |
 | 剪切板历史 | 搜索文本、富文本、图片和文件，并支持固定、收藏、还原和粘贴。 |
 | 历史与收藏 | 集中搜索和还原截图、OCR 结果、翻译结果及已保存内容。 |
+| 访达右键菜单 | 在访达中新建文件、在此处打开终端、用其他应用打开文件夹、拷贝路径，以及前往上层文件夹。 |
 
 ## 推荐快捷键
 

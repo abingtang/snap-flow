@@ -19,7 +19,7 @@
 <p align="center">
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?logo=apple&logoColor=white">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
-  <img alt="Version 0.0.8" src="https://img.shields.io/badge/version-0.0.8-orange">
+  <img alt="Version 0.0.9" src="https://img.shields.io/badge/version-0.0.9-orange">
 </p>
 
 SnapFlow is a macOS-first desktop utility for turning screen content into useful, reusable information. Capture a region, recognize text, translate it, annotate the result, and keep what matters for later.
@@ -34,6 +34,7 @@ SnapFlow is a macOS-first desktop utility for turning screen content into useful
 | OCR | Use on-device Vision or configure Baidu, Youdao, Tencent, Volcengine, Google, and custom HTTP services. |
 | Translation | Translate selected text or screenshots with Apple Translation and configured cloud or model services. |
 | History and favorites | Search, restore, and favorite screenshots, OCR results, translations, and clipboard entries. |
+| Finder menu | New File, Open Terminal Here, Open Folder With, Copy Path, and Go to Parent Folder from Finder's right-click menu. |
 
 ## Download
 

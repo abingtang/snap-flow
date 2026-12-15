@@ -87,6 +87,29 @@ final class HotKeyManager {
         actionByID[id] = action
     }
 
+    // 安装版和调试版可能同时收到 Carbon 热键。每次触发时重新选出最早启动的实例，
+    // 让它退出后其余实例可以直接接管，不影响从菜单发起的操作。
+    private static func shouldHandle(_ action: AppAction) -> Bool {
+        switch action {
+        case .captureScreenshot, .captureOCR, .captureImageOCR, .captureTranslate, .captureImageTranslate:
+            break
+        default:
+            return true
+        }
+        guard let id = Bundle.main.bundleIdentifier else { return true }
+        let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            .filter { $0.isFinishedLaunching && !$0.isTerminated }
+            .map { ($0.processIdentifier, $0.launchDate) }
+        guard let owner = captureOwner(instances) else { return true }
+        return owner == NSRunningApplication.current.processIdentifier
+    }
+
+    nonisolated static func captureOwner(_ instances: [(pid: pid_t, launched: Date?)]) -> pid_t? {
+        instances.min {
+            ($0.launched ?? .distantPast, $0.pid) < ($1.launched ?? .distantPast, $1.pid)
+        }?.pid
+    }
+
     private func installHandlerIfNeeded() {
         guard eventHandler == nil else { return }
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -108,7 +131,7 @@ final class HotKeyManager {
                 let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
                 Task { @MainActor in
                     guard !manager.isSuspended else { return }
-                    if let action = manager.actionByID[hkID.id] {
+                    if let action = manager.actionByID[hkID.id], HotKeyManager.shouldHandle(action) {
                         manager.onAction?(action)
                     }
                 }

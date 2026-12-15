@@ -19,6 +19,8 @@ final class AnnotationCanvasView: NSView {
 
     var onIdleMouseEvent: ((NSEvent) -> Void)?
     var onSelectionChanged: (() -> Void)?
+    /// 正在画布上绘制、拉伸或拖动标注元素时回调，用于让框内工具栏临时淡出穿透。
+    var onInteractionActiveChanged: ((Bool) -> Void)?
 
     /// 是否自行管理光标。截图会话内由 `RegionSelectionView` 统一管理，应设为 `false`，避免与父视图抢光标导致闪烁。
     var managesCursor: Bool = true
@@ -34,6 +36,7 @@ final class AnnotationCanvasView: NSView {
                 activeResizeStroke = nil
                 // 切换主标注工具即结束当前元素的激活态；控制点编辑过程中不会切换工具。
                 setSelectedStroke(nil)
+                syncInteractionActive()
             }
             if managesCursor { updateCursor() }
             needsDisplay = true
@@ -50,6 +53,8 @@ final class AnnotationCanvasView: NSView {
     private var activeResizeHandle: ActiveResizeHandle = .none
     private var activeResizeStart: CGPoint?
     private var activeResizeStroke: AnnotationStroke?
+    private var isTextGeometryDragging = false
+    private(set) var isInteractionActive = false
     private var nextNumber = 1
     private var eraserTrackingArea: NSTrackingArea?
     private var eraserHoverPoint: CGPoint?
@@ -260,6 +265,13 @@ final class AnnotationCanvasView: NSView {
         strokes.removeAll()
         redoStack.removeAll()
         draft = nil
+        activeDragStart = nil
+        activeDragStroke = nil
+        activeResizeHandle = .none
+        activeResizeStart = nil
+        activeResizeStroke = nil
+        isTextGeometryDragging = false
+        syncInteractionActive()
         nextNumber = 1
         needsDisplay = true
     }
@@ -413,6 +425,7 @@ final class AnnotationCanvasView: NSView {
     func compositeImage() -> NSImage? {
         commitTextIfNeeded()
         guard let base = baseImage else { return nil }
+        guard !strokes.isEmpty else { return base }
         let size = base.size
         guard size.width > 0, size.height > 0 else { return nil }
         let makeBitmap = {
@@ -821,8 +834,7 @@ final class AnnotationCanvasView: NSView {
         context.setLineCap(.round)
         context.setLineJoin(.round)
         context.beginPath()
-        context.move(to: points[0])
-        context.addLines(between: Array(points.dropFirst()))
+        context.addLines(between: points)
         context.strokePath()
         context.restoreGState()
     }
@@ -924,6 +936,8 @@ final class AnnotationCanvasView: NSView {
             // 失焦后取消选中：边框一次消失，无需再点一次
             self.selectedTextId = nil
             self.textBoxEditor = nil
+            self.isTextGeometryDragging = false
+            self.syncInteractionActive()
             editor.removeFromSuperview()
             self.needsDisplay = true
         }
@@ -932,13 +946,20 @@ final class AnnotationCanvasView: NSView {
             self.strokes.removeAll { $0.id == stroke.id }
             self.selectedTextId = nil
             self.textBoxEditor = nil
+            self.isTextGeometryDragging = false
             self.setSelectedStroke(nil)
+            self.syncInteractionActive()
             editor.removeFromSuperview()
             self.needsDisplay = true
         }
         // 拖拽中不要每帧重绘画布笔迹；仅松手/文本变化时刷新
         editor.onLiveChange = { [weak self] in
             self?.needsDisplay = true
+        }
+        editor.onGeometryDragChanged = { [weak self] dragging in
+            guard let self else { return }
+            self.isTextGeometryDragging = dragging
+            self.syncInteractionActive()
         }
         addSubview(editor)
         textBoxEditor = editor
@@ -969,6 +990,16 @@ final class AnnotationCanvasView: NSView {
         return hitTextStroke(at: point) != nil || hitStrokeIndex(at: point) != nil
     }
 
+    private func syncInteractionActive() {
+        let active = draft != nil
+            || activeResizeStroke != nil
+            || activeDragStroke != nil
+            || isTextGeometryDragging
+        guard isInteractionActive != active else { return }
+        isInteractionActive = active
+        onInteractionActiveChanged?(active)
+    }
+
     private func setSelectedStroke(_ id: UUID?) {
         guard selectedStrokeId != id else {
             needsDisplay = true
@@ -980,6 +1011,7 @@ final class AnnotationCanvasView: NSView {
         activeResizeHandle = .none
         activeResizeStart = nil
         activeResizeStroke = nil
+        syncInteractionActive()
         onSelectionChanged?()
         needsDisplay = true
     }
@@ -1113,6 +1145,7 @@ final class AnnotationCanvasView: NSView {
                 activeResizeStroke = active
                 activeDragStart = nil
                 activeDragStroke = nil
+                syncInteractionActive()
                 return
             }
         }
@@ -1122,6 +1155,7 @@ final class AnnotationCanvasView: NSView {
             setSelectedStroke(stroke.id)
             activeDragStart = p
             activeDragStroke = stroke
+            syncInteractionActive()
             return
         }
 
@@ -1226,6 +1260,7 @@ final class AnnotationCanvasView: NSView {
             draft = stroke
             needsDisplay = true
         }
+        syncInteractionActive()
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1285,12 +1320,14 @@ final class AnnotationCanvasView: NSView {
             activeResizeHandle = .none
             activeResizeStart = nil
             activeResizeStroke = nil
+            syncInteractionActive()
             return
         }
         if tool == .none {
             if activeDragStroke != nil {
                 activeDragStart = nil
                 activeDragStroke = nil
+                syncInteractionActive()
                 return
             }
             onIdleMouseEvent?(event)
@@ -1325,6 +1362,7 @@ final class AnnotationCanvasView: NSView {
             redoStack.removeAll()
         }
         draft = nil
+        syncInteractionActive()
         needsDisplay = true
     }
 

@@ -12,8 +12,11 @@ final class SnipToolbarView: NSView {
         case captureActions
     }
 
+    nonisolated static let collapsedSize = NSSize(width: 38, height: 32)
+
     var onAction: ((SnipAction) -> Void)?
     var onSelectTool: ((AnnotateTool) -> Void)?
+    var onToggleCollapse: (() -> Void)?
     /// 截图 review 用 capture*；贴图二次编辑用 pinnedImage 键（由 bind 决定）
     private weak var settings: SettingsStore?
     private var shortcutScope: LocalShortcutScope = .capture
@@ -26,6 +29,9 @@ final class SnipToolbarView: NSView {
     private var toolButtons: [AnnotateTool: SnipToolButton] = [:]
     private var allButtons: [SnipToolButton] = []
     private var actionButtons: [SnipAction: SnipToolButton] = [:]
+    private var regularRowItems: [NSView] = []
+    private var collapseSeparator: NSView?
+    private var collapseButton: SnipToolButton?
     private var undoButton: SnipToolButton?
     private var redoButton: SnipToolButton?
     private var cursorTrackingArea: NSTrackingArea?
@@ -33,6 +39,8 @@ final class SnipToolbarView: NSView {
     /// 截图会话内由 `RegionSelectionView` 统一管光标时设为 false，避免双通道抢 set 闪烁
     var managesCursor: Bool = true
     private(set) var selectedTool: AnnotateTool = .none
+    private(set) var showsCollapseControl = false
+    private(set) var isCollapsed = false
 
     private let hPad: CGFloat = 6
     private let vPad: CGFloat = 3
@@ -107,6 +115,33 @@ final class SnipToolbarView: NSView {
         SnipStyle.applyToolbarBackground(to: self, overlapsSelection: overlaps)
     }
 
+    /// 框内工具栏支持独立收起为小胶囊；移回框外时自动隐藏收起入口并恢复展开态。
+    func setCollapseState(showsControl: Bool, collapsed: Bool) {
+        guard presentation != .legacy else { return }
+        let effectiveCollapsed = showsControl && collapsed
+        let changed = showsCollapseControl != showsControl || isCollapsed != effectiveCollapsed
+        showsCollapseControl = showsControl
+        isCollapsed = effectiveCollapsed
+
+        for item in regularRowItems {
+            item.isHidden = effectiveCollapsed
+        }
+        collapseSeparator?.isHidden = !showsControl || effectiveCollapsed
+        collapseButton?.isHidden = !showsControl
+        updateCollapseButtonAppearance()
+
+        if let hovered = hoveredButton, hovered.isHidden {
+            clearHover()
+        }
+        if changed {
+            relayout(to: nil)
+        }
+    }
+
+    func clearHoverState() {
+        clearHover()
+    }
+
     private func buildLegacyLayout() {
         appendAnnotateTools(to: annotationRow)
         annotationRow.addArrangedSubview(makeSeparator())
@@ -122,10 +157,57 @@ final class SnipToolbarView: NSView {
         appendUndoRedo(to: annotationRow)
         annotationRow.addArrangedSubview(makeSeparator())
         appendOutputActions(to: annotationRow)
+        regularRowItems = annotationRow.arrangedSubviews
+        appendCollapseControl(to: annotationRow, isHorizontalSeparator: false)
     }
 
     private func buildCaptureActionsLayout() {
         appendCaptureActions(to: actionRow, includeRecording: showsRecordingAction)
+        regularRowItems = actionRow.arrangedSubviews
+        appendCollapseControl(to: actionRow, isHorizontalSeparator: true)
+    }
+
+    private func appendCollapseControl(to row: NSStackView, isHorizontalSeparator: Bool) {
+        let separator = makeSeparator(isHorizontal: isHorizontalSeparator)
+        separator.isHidden = true
+        collapseSeparator = separator
+        row.addArrangedSubview(separator)
+
+        let button = makeActionButton(symbol: "chevron.right", tooltip: "") { [weak self] in
+            self?.onToggleCollapse?()
+        }
+        button.isHidden = true
+        collapseButton = button
+        row.addArrangedSubview(button)
+        updateCollapseButtonAppearance()
+    }
+
+    private func updateCollapseButtonAppearance() {
+        guard let collapseButton else { return }
+        switch presentation {
+        case .legacy:
+            return
+        case .captureEditor:
+            if isCollapsed {
+                let tip = L10n.string("展开编辑工具栏")
+                collapseButton.setSymbol("pencil", accessibilityDescription: tip)
+                collapseButton.toolTip = tip
+            } else {
+                let tip = L10n.string("收起编辑工具栏")
+                collapseButton.setSymbol("chevron.right", accessibilityDescription: tip)
+                collapseButton.toolTip = tip
+            }
+        case .captureActions:
+            if isCollapsed {
+                let tip = L10n.string("展开功能工具栏")
+                collapseButton.setSymbol("square.grid.2x2", accessibilityDescription: tip)
+                collapseButton.toolTip = tip
+            } else {
+                let tip = L10n.string("收起功能工具栏")
+                collapseButton.setSymbol("chevron.down", accessibilityDescription: tip)
+                collapseButton.toolTip = tip
+            }
+        }
     }
 
     private func appendAnnotateTools(to row: NSStackView) {
@@ -290,6 +372,13 @@ final class SnipToolbarView: NSView {
     }
 
     func computePreferredSize() -> NSSize {
+        preferredSize(showsCollapseControl: showsCollapseControl, collapsed: isCollapsed)
+    }
+
+    func preferredSize(showsCollapseControl: Bool, collapsed: Bool) -> NSSize {
+        if presentation != .legacy, showsCollapseControl, collapsed {
+            return Self.collapsedSize
+        }
         let contentWidth: CGFloat
         let contentHeight: CGFloat
         switch presentation {
@@ -297,29 +386,41 @@ final class SnipToolbarView: NSView {
             contentWidth = max(preferredRowWidth(annotationRow), preferredRowWidth(actionRow))
             contentHeight = btnSize * 2 + rowSpacing
         case .captureEditor:
-            contentWidth = preferredRowWidth(annotationRow)
+            contentWidth = preferredRowSpan(
+                regularRowItems,
+                includesCollapseControl: showsCollapseControl
+            )
             contentHeight = btnSize
         case .captureActions:
             contentWidth = btnSize
-            contentHeight = preferredRowHeight(actionRow)
+            contentHeight = preferredRowSpan(
+                regularRowItems,
+                includesCollapseControl: showsCollapseControl
+            )
         }
         let width = hPad * 2 + contentWidth
         let height = vPad * 2 + contentHeight
         return NSSize(width: width, height: height)
     }
 
-    private func preferredRowWidth(_ row: NSStackView) -> CGFloat {
-        let contentWidth = row.arrangedSubviews.reduce(CGFloat.zero) { result, view in
+    private func preferredRowSpan(_ items: [NSView], includesCollapseControl: Bool) -> CGFloat {
+        var views = items
+        if includesCollapseControl {
+            if let collapseSeparator { views.append(collapseSeparator) }
+            if let collapseButton { views.append(collapseButton) }
+        }
+        let content = views.reduce(CGFloat.zero) { result, view in
             result + (view is SnipToolButton ? btnSize : 8)
         }
-        return contentWidth + CGFloat(max(row.arrangedSubviews.count - 1, 0)) * itemSpacing
+        return content + CGFloat(max(views.count - 1, 0)) * itemSpacing
     }
 
-    private func preferredRowHeight(_ row: NSStackView) -> CGFloat {
-        let contentHeight = row.arrangedSubviews.reduce(CGFloat.zero) { result, view in
+    private func preferredRowWidth(_ row: NSStackView) -> CGFloat {
+        let visible = row.arrangedSubviews.filter { !$0.isHidden }
+        let contentWidth = visible.reduce(CGFloat.zero) { result, view in
             result + (view is SnipToolButton ? btnSize : 8)
         }
-        return contentHeight + CGFloat(max(row.arrangedSubviews.count - 1, 0)) * itemSpacing
+        return contentWidth + CGFloat(max(visible.count - 1, 0)) * itemSpacing
     }
 
     private func relayout(to size: NSSize? = nil) {
@@ -331,7 +432,7 @@ final class SnipToolbarView: NSView {
             width: max(size.width - hPad * 2, 0),
             height: max(size.height - vPad * 2, 0)
         )
-        stack.spacing = rowSpacing
+        stack.spacing = presentation == .legacy ? rowSpacing : 0
     }
 
     override func layout() {
@@ -421,14 +522,14 @@ final class SnipToolbarView: NSView {
 
     func cursor(at local: NSPoint) -> NSCursor {
         let overButton = allButtons.contains { button in
-            button.isEnabled && button.bounds.contains(convert(local, to: button))
+            !button.isHidden && button.isEnabled && button.bounds.contains(convert(local, to: button))
         }
         return overButton ? .pointingHand : .arrow
     }
 
     private func button(at local: NSPoint) -> SnipToolButton? {
         allButtons.first { button in
-            button.isEnabled && button.bounds.contains(convert(local, to: button))
+            !button.isHidden && button.isEnabled && button.bounds.contains(convert(local, to: button))
         }
     }
 
@@ -468,7 +569,7 @@ final class SnipToolbarView: NSView {
     private func handleClick(_ event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
         // 转 stack 坐标找按钮
-        for btn in allButtons {
+        for btn in allButtons where !btn.isHidden {
             let p = convert(local, to: btn)
             if btn.bounds.contains(p) {
                 btn.performClick()
@@ -476,7 +577,7 @@ final class SnipToolbarView: NSView {
             }
         }
         // 再扫 stack 子视图（含 separator 跳过）
-        for case let btn as SnipToolButton in stack.arrangedSubviews {
+        for case let btn as SnipToolButton in stack.arrangedSubviews where !btn.isHidden {
             let p = convert(local, to: btn)
             if btn.bounds.contains(p) {
                 btn.performClick()

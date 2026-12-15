@@ -126,6 +126,23 @@
         }
       }
     },
+    "「%@」已存在。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” already exists."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」已存在。"
+          }
+        }
+      }
+    },
     "「%@」缺少有效密钥或地址，请到设置中配置" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1467,6 +1484,23 @@
     "https://example.com/ocr" : {
 
     },
+    "iCloud 云盘、Dropbox、OneDrive 和 Google Drive 里不会出现这个菜单。更改在下次右键时生效。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This menu does not appear in iCloud Drive, Dropbox, OneDrive, or Google Drive. Changes apply the next time you right-click."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 云盘、Dropbox、OneDrive 和 Google Drive 里不会出现这个菜单。更改在下次右键时生效。"
+          }
+        }
+      }
+    },
     "JPEG 质量 \\(q)%（数值越低文件越小）。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1565,6 +1599,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随系统"
+          }
+        }
+      }
+    },
+    "macOS 26 及以上默认显示，更早的系统默认不显示。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On by default on macOS 26 and later, and off on earlier versions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 26 及以上默认显示，更早的系统默认不显示。"
           }
         }
       }
@@ -3320,6 +3371,57 @@
         }
       }
     },
+    "WPS 文字" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WPS Writer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WPS 文字"
+          }
+        }
+      }
+    },
+    "WPS 演示" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WPS Presentation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WPS 演示"
+          }
+        }
+      }
+    },
+    "WPS 表格" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WPS Spreadsheets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WPS 表格"
+          }
+        }
+      }
+    },
     "X-API-Key" : {
 
     },
@@ -3421,6 +3523,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上传隐私说明"
+          }
+        }
+      }
+    },
+    "上层文件夹" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parent folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上层文件夹"
           }
         }
       }
@@ -3697,6 +3816,23 @@
         }
       }
     },
+    "也在外置磁盘和网络驱动器上显示" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also on external and network drives"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "也在外置磁盘和网络驱动器上显示"
+          }
+        }
+      }
+    },
     "云服务" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3948,6 +4084,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "以 :fx 结尾的密钥自动使用 DeepL Free 地址，其余使用 Pro 地址。"
+          }
+        }
+      }
+    },
+    "位置：%@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置：%@"
           }
         }
       }
@@ -4870,6 +5023,23 @@
         }
       }
     },
+    "全部移除" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove All"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部移除"
+          }
+        }
+      }
+    },
     "全部类型" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5206,6 +5376,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭鼠标穿透"
+          }
+        }
+      }
+    },
+    "其他应用…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other App…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他应用…"
           }
         }
       }
@@ -5652,6 +5839,23 @@
         }
       }
     },
+    "创建" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建"
+          }
+        }
+      }
+    },
     "创建应用时选择光学字符识别 · 通用文字识别（API）。图像将上传至有道。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5767,6 +5971,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前台窗口中央"
+          }
+        }
+      }
+    },
+    "前往上层文件夹" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Parent Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往上层文件夹"
           }
         }
       }
@@ -6022,6 +6243,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "功能历史"
+          }
+        }
+      }
+    },
+    "勾选后出现在访达的「新建文件」菜单里。自定义创建时可直接输入文件扩展名。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked types appear in Finder’s New File menu. In Custom New File, type the extension directly."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勾选后出现在访达的「新建文件」菜单里。自定义创建时可直接输入文件扩展名。"
           }
         }
       }
@@ -6723,6 +6961,23 @@
         }
       }
     },
+    "右键" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右键"
+          }
+        }
+      }
+    },
     "同意并启用" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7178,6 +7433,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在偏好设置中添加自定义收藏"
+          }
+        }
+      }
+    },
+    "在此处打开终端" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Terminal Here"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此处打开终端"
+          }
+        }
+      }
+    },
+    "在此处打开终端使用" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Terminal Here uses"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此处打开终端使用"
           }
         }
       }
@@ -7981,6 +8270,23 @@
         }
       }
     },
+    "存为模板" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as template"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存为模板"
+          }
+        }
+      }
+    },
     "存储" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8334,6 +8640,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "屏幕录制采集失败，请检查屏幕录制权限"
+          }
+        }
+      }
+    },
+    "展开功能工具栏" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand Actions Toolbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开功能工具栏"
+          }
+        }
+      }
+    },
+    "展开编辑工具栏" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand Editing Toolbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开编辑工具栏"
           }
         }
       }
@@ -8865,6 +9205,23 @@
         }
       }
     },
+    "已打开" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已打开"
+          }
+        }
+      }
+    },
     "已授权" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9218,6 +9575,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已钉住窗口"
+          }
+        }
+      }
+    },
+    "常驻显示" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always in the menu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "常驻显示"
           }
         }
       }
@@ -11075,6 +11449,23 @@
         }
       }
     },
+    "打开后，这些磁盘的访达侧边栏会显示 SnapFlow 图标。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder then shows the SnapFlow icon for those drives in the sidebar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开后，这些磁盘的访达侧边栏会显示 SnapFlow 图标。"
+          }
+        }
+      }
+    },
     "打开安装包" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11211,6 +11602,40 @@
         }
       }
     },
+    "扩展名，如 json" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extension, such as json"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扩展名，如 json"
+          }
+        }
+      }
+    },
+    "扩展名只能是字母和数字。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use letters and digits only."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扩展名只能是字母和数字。"
+          }
+        }
+      }
+    },
     "把下面的文本翻译成\\(targetName)，不要额外解释。\n\n\\(text)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11275,6 +11700,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拖拽"
+          }
+        }
+      }
+    },
+    "拷贝名称" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝名称"
+          }
+        }
+      }
+    },
+    "拷贝路径" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝路径"
           }
         }
       }
@@ -11925,6 +12384,40 @@
         }
       }
     },
+    "收起功能工具栏" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse Actions Toolbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起功能工具栏"
+          }
+        }
+      }
+    },
+    "收起编辑工具栏" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse Editing Toolbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起编辑工具栏"
+          }
+        }
+      }
+    },
     "放大贴图" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12384,6 +12877,57 @@
         }
       }
     },
+    "新建文件" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建文件"
+          }
+        }
+      }
+    },
+    "新建文件…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建文件…"
+          }
+        }
+      }
+    },
+    "新建文件模板" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File templates"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建文件模板"
+          }
+        }
+      }
+    },
     "方框" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12571,6 +13115,23 @@
         }
       }
     },
+    "无法前往上层文件夹" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t Go to the Parent Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法前往上层文件夹"
+          }
+        }
+      }
+    },
     "无法启动图片翻译" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12584,6 +13145,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法启动图片翻译"
+          }
+        }
+      }
+    },
+    "无法在此处创建文件，可能没有权限。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't create the file here (no permission?)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法在此处创建文件，可能没有权限。"
           }
         }
       }
@@ -13081,6 +13659,23 @@
         }
       }
     },
+    "显示图标" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show icons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示图标"
+          }
+        }
+      }
+    },
     "显示左侧" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13111,6 +13706,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示左侧图片"
+          }
+        }
+      }
+    },
+    "显示范围" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where it appears"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示范围"
           }
         }
       }
@@ -13349,6 +13961,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂无收藏"
+          }
+        }
+      }
+    },
+    "暂无模板。在新建文件时勾选「存为模板」。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No templates yet. Tick Save as template in the New File dialog."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无模板。在新建文件时勾选「存为模板」。"
           }
         }
       }
@@ -13829,6 +14458,23 @@
         }
       }
     },
+    "未打开" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未打开"
+          }
+        }
+      }
+    },
     "未找到 OCR 服务，请到设置中配置" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13944,6 +14590,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未知错误"
+          }
+        }
+      }
+    },
+    "未能确认" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能确认"
           }
         }
       }
@@ -14301,6 +14964,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标注"
+          }
+        }
+      }
+    },
+    "格式：" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "格式："
           }
         }
       }
@@ -15253,6 +15933,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "涂抹"
+          }
+        }
+      }
+    },
+    "添加" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加"
           }
         }
       }
@@ -16256,6 +16953,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本"
+          }
+        }
+      }
+    },
+    "用以下应用打开" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Folder With"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用以下应用打开"
+          }
+        }
+      }
+    },
+    "用以下应用打开「%@」：" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open “%@” with:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用以下应用打开「%@」："
           }
         }
       }
@@ -17450,6 +18181,23 @@
         }
       }
     },
+    "终端" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终端"
+          }
+        }
+      }
+    },
     "结束" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18334,6 +19082,23 @@
         }
       }
     },
+    "自动（%@）" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动（%@）"
+          }
+        }
+      }
+    },
     "自动向下滚动" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18606,6 +19371,23 @@
         }
       }
     },
+    "菜单项" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu items"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "菜单项"
+          }
+        }
+      }
+    },
     "西班牙语" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18806,6 +19588,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置翻译语言"
+          }
+        }
+      }
+    },
+    "访达" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访达"
+          }
+        }
+      }
+    },
+    "访达扩展" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder extension"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访达扩展"
           }
         }
       }
@@ -19320,6 +20136,23 @@
         }
       }
     },
+    "请先在「系统设置 → 通用 → 登录项与扩展 → 访达扩展」中打开 SnapFlow。iCloud 云盘、Dropbox、OneDrive 和 Google Drive 里不会出现这个菜单。更改在下次右键时生效。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on SnapFlow under System Settings → General → Login Items & Extensions → Finder Extensions. The menu does not appear in iCloud Drive, Dropbox, OneDrive, or Google Drive. Changes apply the next time you right-click."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在「系统设置 → 通用 → 登录项与扩展 → 访达扩展」中打开 SnapFlow。iCloud 云盘、Dropbox、OneDrive 和 Google Drive 里不会出现这个菜单。更改在下次右键时生效。"
+          }
+        }
+      }
+    },
     "请到设置中启用并配置翻译服务" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -19333,6 +20166,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请到设置中启用并配置翻译服务"
+          }
+        }
+      }
+    },
+    "请在系统设置的「隐私与安全性 → 自动化」中允许 SnapFlow 控制「访达」。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow SnapFlow to control Finder in System Settings → Privacy & Security → Automation."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在系统设置的「隐私与安全性 → 自动化」中允许 SnapFlow 控制「访达」。"
           }
         }
       }
@@ -19864,6 +20714,40 @@
         }
       }
     },
+    "这不是有效的文件名。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That isn't a valid file name."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是有效的文件名。"
+          }
+        }
+      }
+    },
+    "这种类型已经在列表里。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This type is already in the list."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这种类型已经在列表里。"
+          }
+        }
+      }
+    },
     "退出" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20187,6 +21071,23 @@
         }
       }
     },
+    "选择" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择"
+          }
+        }
+      }
+    },
     "选择 OCR 服务" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20217,6 +21118,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择 OCR 服务（将设为默认）"
+          }
+        }
+      }
+    },
+    "选择「在此处打开终端」使用的应用" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the app for Open Terminal Here"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择「在此处打开终端」使用的应用"
           }
         }
       }

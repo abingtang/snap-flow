@@ -48,6 +48,7 @@ final class SettingsNavigationTests: XCTestCase {
                 "translateBasic",
                 "clipboard",
                 "recording",
+                "finder",
                 "ocrService",
                 "translateService",
                 "history",

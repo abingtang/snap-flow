@@ -30,6 +30,7 @@ final class TextAnnotationEditor: NSView, NSTextViewDelegate {
     var onCommit: ((AnnotationStroke) -> Void)?
     var onCancel: (() -> Void)?
     var onLiveChange: (() -> Void)?
+    var onGeometryDragChanged: ((Bool) -> Void)?
 
     private(set) var stroke: AnnotationStroke
 
@@ -474,15 +475,20 @@ final class TextAnnotationEditor: NSView, NSTextViewDelegate {
     }
 
     private func beginGeometryDrag(_ mode: DragMode) {
+        let wasDragging = !isNone(dragMode)
         dragMode = mode
         stroke.text = textView.string
         MainThreadWatchdog.shared.noteGeometryDrag(true)
+        if !wasDragging {
+            onGeometryDragChanged?(true)
+        }
     }
 
     private func finishGeometryDrag() {
         guard !isNone(dragMode) else { return }
         dragMode = .none
         MainThreadWatchdog.shared.noteGeometryDrag(false)
+        onGeometryDragChanged?(false)
         stroke.text = textView.string
         stroke.textWidthLocked = widthLocked
         updateTextViewLayout()

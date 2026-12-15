@@ -18,7 +18,7 @@
 <p align="center">
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111827?logo=apple&logoColor=white">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
-  <img alt="版本 0.0.8" src="https://img.shields.io/badge/version-0.0.8-orange">
+  <img alt="版本 0.0.9" src="https://img.shields.io/badge/version-0.0.9-orange">
 </p>
 
 SnapFlow 是一款以 macOS 为主线的桌面工具，用于把屏幕内容转换为可使用、可复用的信息。框选内容后，可以识别文字、翻译、标注，并保存重要结果供之后查找。
@@ -33,6 +33,7 @@ SnapFlow 是一款以 macOS 为主线的桌面工具，用于把屏幕内容转�
 | OCR | 使用本机 Vision，也可以配置百度、有道、腾讯、火山、Google 和自定义 HTTP 服务。 |
 | 翻译 | 使用 Apple Translation，以及已配置的云服务或模型服务翻译选中文本和截图。 |
 | 历史与收藏 | 搜索、还原和收藏截图、OCR 结果、翻译结果及剪切板记录。 |
+| 访达右键菜单 | 在访达中新建文件、在此处打开终端、用其他应用打开文件夹、拷贝路径，以及前往上层文件夹。 |
 
 ## 下载安装
 

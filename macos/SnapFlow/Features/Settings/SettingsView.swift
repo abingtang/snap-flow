@@ -12,6 +12,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case translateBasic
     case clipboard
     case recording
+    case finder
     case ocrService
     case translateService
     case history
@@ -28,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
         case .translateBasic: L10n.string("翻译设置")
         case .clipboard: L10n.string("剪切板")
         case .recording: L10n.string("录制")
+        case .finder: L10n.string("访达")
         case .ocrService: L10n.string("OCR 服务")
         case .translateService: L10n.string("翻译服务")
         case .history: L10n.string("历史")
@@ -52,6 +54,11 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
             [
                 L10n.string("录制"), L10n.string("屏幕录制"), L10n.string("麦克风"), L10n.string("系统声音"), "MP4", "GIF",
                 L10n.string("文件名"), L10n.string("保存"), L10n.string("指针"), "Movies",
+            ]
+        case .finder:
+            [
+                L10n.string("访达"), "Finder", L10n.string("右键"), L10n.string("新建文件"), L10n.string("终端"),
+                L10n.string("拷贝路径"), L10n.string("上层文件夹"),
             ]
         case .ocrService:
             [
@@ -99,6 +106,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
         case .translateBasic: "globe"
         case .clipboard: "clipboard"
         case .recording: "record.circle"
+        case .finder: "folder"
         case .ocrService: "shippingbox"
         case .translateService: "shippingbox"
         case .history: "clock.arrow.circlepath"
@@ -422,6 +430,8 @@ struct SettingsView: View {
                         clipboardPage(settings: settings)
                     case .recording:
                         RecordingSettingsView(settings: settings)
+                    case .finder:
+                        FinderMenuSettingsView()
                     case .general:
                         generalPage(settings: settings)
                     case .about:
@@ -535,6 +545,7 @@ struct SettingsView: View {
         case .translateService: L10n.string("翻译服务")
         case .clipboard: L10n.string("剪切板")
         case .recording: L10n.string("录制")
+        case .finder: L10n.string("访达")
         case .history: L10n.string("历史")
         case .favorites: L10n.string("收藏")
         case .general: L10n.string("通用设置")

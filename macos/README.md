@@ -28,7 +28,7 @@ SnapFlow macOS is built with Swift 6, SwiftUI, AppKit, ScreenCaptureKit, Vision,
 
 | Item | Current value |
 |------|---------------|
-| Version | **0.0.8** |
+| Version | **0.0.9** |
 | System requirement | macOS 15.0 or later |
 | Technology | Swift 6 · SwiftUI + AppKit · ScreenCaptureKit · Vision · Translation |
 | Published architecture | Apple Silicon (`arm64`) |
@@ -53,6 +53,7 @@ An unsigned or unnotarized build may require a right-click **Open** action in Fi
 | Translation | Translate selected text or screenshots with Apple Translation and configured cloud or model services. |
 | Clipboard history | Search text, rich text, images, and files; pin, favorite, restore, and paste entries when needed. |
 | History and favorites | Search and restore screenshots, OCR results, translations, and saved content from one place. |
+| Finder menu | New File, Open Terminal Here, Open Folder With, Copy Path, and Go to Parent Folder from Finder's right-click menu. |
 
 ## Recommended shortcuts
 

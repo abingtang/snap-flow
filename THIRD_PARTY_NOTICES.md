@@ -40,6 +40,13 @@ owners.
 Vision OCR and the custom-service entries use SF Symbols provided by Apple.
 Those symbols are not redistributed as separate image files.
 
+## Finder menu
+
+The Finder right-click actions are adapted from
+[nikgrbn/finder-menu](https://github.com/nikgrbn/finder-menu), which is
+published under the MIT License. Copyright remains with that project's
+contributors. SnapFlow does not ship the Finder Menu application itself.
+
 ## System frameworks
 
 SnapFlow links to Apple platform frameworks, including SwiftUI, AppKit,

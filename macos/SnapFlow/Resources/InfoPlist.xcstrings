@@ -19,13 +19,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SnapFlow may use system events as a fallback when Accessibility cannot read the selection."
+            "value" : "SnapFlow may use system events as a fallback when Accessibility cannot read the selection, and to move the Finder window when you choose Go to Parent Folder."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SnapFlow 可在辅助功能无法读取选区时使用系统事件作为回退。"
+            "value" : "SnapFlow 可在辅助功能无法读取选区时使用系统事件作为回退，并在你使用访达右键菜单的「前往上层文件夹」时控制访达窗口。"
           }
         }
       }

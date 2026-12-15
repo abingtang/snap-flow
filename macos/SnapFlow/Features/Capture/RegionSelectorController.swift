@@ -386,6 +386,8 @@ private final class RegionSelectorWindow: NSPanel {
         hasShadow = false
         animationBehavior = .none
         hidesOnDeactivate = false
+        // 允许在系统存储面板/弹窗等模态会话存在时仍正常接收截图鼠标与键盘事件，避免霸屏无响应。
+        worksWhenModal = true
         // 不把自身排除在截图外；内容已是冻屏位图
         contentView = view
     }
@@ -502,6 +504,14 @@ private final class RegionSelectionView: NSView {
     private let magnifierView = MagnifierView()
     /// 用户快捷键关闭放大镜后为 true；再按一次恢复自动显示
     private var magnifierUserSuppressed = false
+    /// 快捷键（默认 Space）切换工具栏整体显隐的持久状态
+    private var toolbarsHiddenByShortcut = false
+    /// 框内工具栏各自独立的收起态（移回框外时自动重置）
+    private var editorCollapsedInside = false
+    private var actionCollapsedInside = false
+    /// 正在画布上绘制/拖动元素时，框内工具栏自动淡出并透传点击
+    private var isCanvasInteracting = false
+    private var lastToolbarLayout: CaptureToolbarLayout.Result?
 
     init(
         screen: NSScreen,
@@ -571,6 +581,9 @@ private final class RegionSelectionView: NSView {
         annotateCanvas.onSelectionChanged = { [weak self] in
             self?.handleAnnotationSelectionChanged()
         }
+        annotateCanvas.onInteractionActiveChanged = { [weak self] active in
+            self?.handleCanvasInteractionChanged(active)
+        }
         addSubview(annotateCanvas)
 
         toolbar.isHidden = true
@@ -581,6 +594,9 @@ private final class RegionSelectionView: NSView {
         toolbar.onSelectTool = { [weak self] tool in
             self?.handleAnnotateTool(tool)
         }
+        toolbar.onToggleCollapse = { [weak self] in
+            self?.toggleEditorToolbarCollapsed()
+        }
         toolbar.bindShortcuts(settings: settings, scope: .capture)
         addSubview(toolbar)
 
@@ -588,6 +604,9 @@ private final class RegionSelectionView: NSView {
         actionToolbar.managesCursor = false
         actionToolbar.onAction = { [weak self] action in
             self?.handleToolbar(action)
+        }
+        actionToolbar.onToggleCollapse = { [weak self] in
+            self?.toggleActionToolbarCollapsed()
         }
         actionToolbar.bindShortcuts(settings: settings, scope: .capture)
         addSubview(actionToolbar)
@@ -754,13 +773,13 @@ private final class RegionSelectionView: NSView {
         guard bounds.contains(local) else { return nil }
 
         if mode == .review || mode == .resizing {
-            if !toolbar.isHidden, toolbar.frame.contains(local) {
+            if isEditorToolbarInteractive, toolbar.frame.contains(local) {
                 return toolbar
             }
-            if !actionToolbar.isHidden, actionToolbar.frame.contains(local) {
+            if isActionToolbarInteractive, actionToolbar.frame.contains(local) {
                 return actionToolbar
             }
-            if !optionsBar.isHidden, optionsBar.frame.contains(local) {
+            if isOptionsBarInteractive, optionsBar.frame.contains(local) {
                 return optionsBar.hitTest(local) ?? optionsBar
             }
             // 未选编辑工具：边缘拉伸 / 内部移动 全由本视图处理
@@ -836,17 +855,17 @@ private final class RegionSelectionView: NSView {
 
     private func updateCursor(at p: NSPoint) {
         guard !isTornDown else { return }
-        if !toolbar.isHidden, toolbar.frame.contains(p) {
+        if isEditorToolbarInteractive, toolbar.frame.contains(p) {
             let c = toolbar.cursor(at: convert(p, to: toolbar))
             applyCursor(c, token: c === NSCursor.pointingHand ? "hand" : "arrow", immediately: true)
             return
         }
-        if !actionToolbar.isHidden, actionToolbar.frame.contains(p) {
+        if isActionToolbarInteractive, actionToolbar.frame.contains(p) {
             let c = actionToolbar.cursor(at: convert(p, to: actionToolbar))
             applyCursor(c, token: c === NSCursor.pointingHand ? "action-hand" : "action-arrow", immediately: true)
             return
         }
-        if !optionsBar.isHidden, optionsBar.frame.contains(p) {
+        if isOptionsBarInteractive, optionsBar.frame.contains(p) {
             let c = optionsBar.cursor(at: convert(p, to: optionsBar))
             let token: String
             if c === NSCursor.pointingHand { token = "opt-hand" }
@@ -1140,6 +1159,70 @@ private final class RegionSelectionView: NSView {
         )
     }
 
+    private var isEditorFadedForInteraction: Bool {
+        isCanvasInteracting && (lastToolbarLayout?.editorInside == true)
+    }
+
+    private var isActionFadedForInteraction: Bool {
+        isCanvasInteracting && (lastToolbarLayout?.actionInside == true)
+    }
+
+    private var isEditorToolbarInteractive: Bool {
+        !toolbar.isHidden && !isEditorFadedForInteraction
+    }
+
+    private var isActionToolbarInteractive: Bool {
+        !actionToolbar.isHidden && !isActionFadedForInteraction
+    }
+
+    private var isOptionsBarInteractive: Bool {
+        !optionsBar.isHidden && !isEditorFadedForInteraction
+    }
+
+    private func toggleEditorToolbarCollapsed() {
+        guard lastToolbarLayout?.editorInside == true else { return }
+        editorCollapsedInside.toggle()
+        layoutToolbar(under: lockedRect)
+        updateCursor(at: mouseLocal)
+    }
+
+    private func toggleActionToolbarCollapsed() {
+        guard lastToolbarLayout?.actionInside == true else { return }
+        actionCollapsedInside.toggle()
+        layoutToolbar(under: lockedRect)
+        updateCursor(at: mouseLocal)
+    }
+
+    private func handleCanvasInteractionChanged(_ active: Bool) {
+        guard isCanvasInteracting != active else { return }
+        isCanvasInteracting = active
+        applyToolbarInteractionFade(animated: true)
+        updateCursor(at: mouseLocal)
+    }
+
+    private func applyToolbarInteractionFade(animated: Bool) {
+        let editorAlpha: CGFloat = isEditorFadedForInteraction ? 0 : 1
+        let actionAlpha: CGFloat = isActionFadedForInteraction ? 0 : 1
+        if isEditorFadedForInteraction {
+            toolbar.clearHoverState()
+        }
+        if isActionFadedForInteraction {
+            actionToolbar.clearHoverState()
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = isCanvasInteracting ? 0.10 : 0.14
+                toolbar.animator().alphaValue = editorAlpha
+                optionsBar.animator().alphaValue = editorAlpha
+                actionToolbar.animator().alphaValue = actionAlpha
+            }
+        } else {
+            toolbar.alphaValue = editorAlpha
+            optionsBar.alphaValue = editorAlpha
+            actionToolbar.alphaValue = actionAlpha
+        }
+    }
+
     private func layoutToolbar(under rect: NSRect?) {
         guard !isScrollCapturePassThrough,
               mode == .review || mode == .resizing,
@@ -1149,18 +1232,20 @@ private final class RegionSelectionView: NSView {
             actionToolbar.isHidden = true
             optionsBar.isHidden = true
             annotateCanvas.isHidden = true
+            lastToolbarLayout = nil
             return
         }
 
         let edgeInset: CGFloat = 8
         let gap: CGFloat = 6
-        let editorSize = toolbar.computePreferredSize()
-        let actionSize = actionToolbar.computePreferredSize()
+        let editorOutsideSize = toolbar.preferredSize(showsCollapseControl: false, collapsed: false)
+        let editorInsideSize = toolbar.preferredSize(showsCollapseControl: true, collapsed: false)
+        let actionOutsideSize = actionToolbar.preferredSize(showsCollapseControl: false, collapsed: false)
+        let actionInsideSize = actionToolbar.preferredSize(showsCollapseControl: true, collapsed: false)
         let displayedOptionsTool = optionsTool
-        let showsOptions = displayedOptionsTool?.isDrawable == true
+        let wantsOptions = displayedOptionsTool?.isDrawable == true
         let optionsSize: NSSize
-        if showsOptions {
-            optionsBar.isHidden = false
+        if wantsOptions {
             let preferred: AnnotateOptionsBar.Style? = {
                 if let activeTool = annotateCanvas.activeStrokeTool,
                    activeTool == displayedOptionsTool,
@@ -1173,8 +1258,6 @@ private final class RegionSelectionView: NSView {
             optionsBar.show(for: displayedOptionsTool!, preferredStyle: preferred)
             optionsSize = optionsBar.preferredSize()
         } else {
-            optionsBar.isHidden = true
-            optionsBar.frame = .zero
             optionsSize = .zero
         }
 
@@ -1182,35 +1265,58 @@ private final class RegionSelectionView: NSView {
             for: CaptureToolbarLayout.Request(
                 bounds: bounds,
                 selection: rect,
-                editorSize: editorSize,
-                actionSize: actionSize,
+                editorSize: editorOutsideSize,
+                actionSize: actionOutsideSize,
                 optionsSize: optionsSize,
-                showsOptions: showsOptions,
+                showsOptions: wantsOptions,
+                editorInsideSize: editorInsideSize,
+                actionInsideSize: actionInsideSize,
+                editorCollapsed: editorCollapsedInside,
+                actionCollapsed: actionCollapsedInside,
+                collapsedSize: SnipToolbarView.collapsedSize,
                 edgeInset: edgeInset,
                 gap: gap
             )
         )
-        let editorFrame = placed.editor
-        let actionFrame = placed.action
-        let optionsFrame = placed.options
+        lastToolbarLayout = placed
+
+        if !placed.editorInside {
+            editorCollapsedInside = false
+        }
+        if !placed.actionInside {
+            actionCollapsedInside = false
+        }
+
+        toolbar.setCollapseState(
+            showsControl: placed.editorInside,
+            collapsed: placed.editorCollapsed
+        )
+        actionToolbar.setCollapseState(
+            showsControl: placed.actionInside,
+            collapsed: placed.actionCollapsed
+        )
 
         toolbar.setOverlapsSelection(placed.editorInside)
         actionToolbar.setOverlapsSelection(placed.actionInside)
         optionsBar.setOverlapsSelection(placed.editorInside)
 
-        toolbar.isHidden = false
-        toolbar.frame = editorFrame
+        let hideAll = toolbarsHiddenByShortcut
+        let showsOptionsNow = !hideAll && wantsOptions && !placed.editorCollapsed
+
+        toolbar.isHidden = hideAll
+        toolbar.frame = placed.editor
         toolbar.needsLayout = true
         toolbar.layoutSubtreeIfNeeded()
 
-        actionToolbar.isHidden = false
-        actionToolbar.frame = actionFrame
+        actionToolbar.isHidden = hideAll
+        actionToolbar.frame = placed.action
         actionToolbar.needsLayout = true
         actionToolbar.layoutSubtreeIfNeeded()
 
-        if showsOptions {
-            optionsBar.frame = optionsFrame
-        }
+        optionsBar.isHidden = !showsOptionsNow
+        optionsBar.frame = showsOptionsNow ? placed.options : .zero
+
+        applyToolbarInteractionFade(animated: false)
 
         annotateCanvas.isHidden = false
         annotateCanvas.setSelectionFrame(rect)
@@ -1431,6 +1537,11 @@ private final class RegionSelectionView: NSView {
         }
 
         mode = .review
+        toolbarsHiddenByShortcut = false
+        editorCollapsedInside = false
+        actionCollapsedInside = false
+        isCanvasInteracting = false
+        lastToolbarLayout = nil
         annotateCanvas.clearAll()
         // 默认不选编辑工具：可自由拖/拉截图框
         currentAnnotateTool = .none
@@ -1463,6 +1574,19 @@ private final class RegionSelectionView: NSView {
         return snapshot.cropping(to: rect.intersection(full))
     }
 
+    private static func detachedCrop(_ image: CGImage) -> CGImage? {
+        guard let space = image.colorSpace, space.model == .rgb,
+              let context = CGContext(
+                data: nil, width: image.width, height: image.height,
+                bitsPerComponent: image.bitsPerComponent, bytesPerRow: 0,
+                space: space, bitmapInfo: image.bitmapInfo.rawValue
+              )
+        else { return nil }
+        context.setBlendMode(.copy)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
+    }
+
     private func makeResult(action: SnipAction) -> SnipResult? {
         guard let local = lockedRect else { return nil }
 
@@ -1470,10 +1594,18 @@ private final class RegionSelectionView: NSView {
         let finalNS: NSImage
         let finalCG: CGImage
         if let composed = annotateCanvas.compositeImage(),
-           let cg = annotateCanvas.compositeCGImage()
+           let cg = composed.cgImage(forProposedRect: nil, context: nil, hints: nil)
         {
-            finalNS = composed
-            finalCG = cg
+            // 裁剪图可能持有整张冻屏。小选区单独复制像素，避免历史记录和贴图延长其生命周期。
+            if composed === croppedNS, let snapshot,
+               cg.width < snapshot.width || cg.height < snapshot.height,
+               let detached = Self.detachedCrop(cg) {
+                finalCG = detached
+                finalNS = NSImage(cgImage: detached, size: composed.size)
+            } else {
+                finalNS = composed
+                finalCG = cg
+            }
         } else if let ns = croppedNS, let cg = croppedCG {
             finalNS = ns
             finalCG = cg
@@ -1796,9 +1928,13 @@ private final class RegionSelectionView: NSView {
                 return
             }
             if settings.matches(.captureToggleToolbar, event: event) {
-                toolbar.isHidden.toggle()
-                actionToolbar.isHidden = toolbar.isHidden
-                optionsBar.isHidden = toolbar.isHidden || currentAnnotateTool == .none
+                if TextInputSession.isComposing(in: window) || TextInputSession.isEditing(in: window) {
+                    super.keyDown(with: event)
+                    return
+                }
+                toolbarsHiddenByShortcut.toggle()
+                layoutToolbar(under: lockedRect)
+                updateCursor(at: mouseLocal)
                 return
             }
             if settings.matches(.captureToggleMagnifier, event: event) {

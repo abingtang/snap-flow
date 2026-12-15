@@ -61,6 +61,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let finderURLs = urls.filter { $0.scheme == FinderMenuStore.urlScheme }
+        guard !finderURLs.isEmpty else { return }
+        FinderMenuActions.handle(finderURLs) { [weak self] in
+            self?.container.panelPresenter.showSettings(pane: .finder)
+        }
+    }
+
     func handle(_ action: AppAction) {
         switch action {
         case .captureScreenshot:

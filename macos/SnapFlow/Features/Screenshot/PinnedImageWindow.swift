@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 @MainActor
 final class PinnedImageWindow: NSPanel {
     enum DragPhase { case began, changed, ended }
+    enum ResizeEdge: Equatable {
+        case none, n, s, e, w, ne, nw, se, sw
+    }
 
     /// 外阴影留白，保证光晕落在窗口内
     private static let glowPadding: CGFloat = 22
@@ -23,6 +26,10 @@ final class PinnedImageWindow: NSPanel {
     private var dragStartMouse: NSPoint = .zero
     private var dragStartOrigin: NSPoint = .zero
     private var isDragging = false
+    private var isResizing = false
+    private var resizeEdge: ResizeEdge = .none
+    private var resizeStartMouse: NSPoint = .zero
+    private var resizeStartImageFrame: NSRect = .zero
 
     private var baseSize: NSSize
     private var scaleFactor: CGFloat = 1
@@ -36,11 +43,17 @@ final class PinnedImageWindow: NSPanel {
 
     private weak var contentImageView: PinnedImageContentView?
     private var editorCanvas: AnnotationCanvasView?
+    private var editorToolbarView: SnipToolbarView?
+    private var editorActionToolbarView: SnipToolbarView?
     private var editorToolbarPanel: NSPanel?
     private var editorActionToolbarPanel: NSPanel?
     private var editorOptionsPanel: NSPanel?
     private var editorOptionsBar: AnnotateOptionsBar?
     private var currentEditorTool: AnnotateTool = .none
+    private var editorCollapsedInside = false
+    private var actionCollapsedInside = false
+    private var isEditorCanvasInteracting = false
+    private var lastEditorLayout: CaptureToolbarLayout.Result?
     private(set) var isEditingAnnotations = false
 
     private var currentGlowPadding: CGFloat {
@@ -105,6 +118,9 @@ final class PinnedImageWindow: NSPanel {
         view.onDrag = { [weak self] phase, screenPoint in
             self?.handleDrag(phase: phase, screenPoint: screenPoint)
         }
+        view.onResize = { [weak self] phase, edge, screenPoint in
+            self?.handleResize(phase: phase, edge: edge, screenPoint: screenPoint)
+        }
         view.onScroll = { [weak self] event in
             self?.handleScroll(event)
         }
@@ -142,10 +158,12 @@ final class PinnedImageWindow: NSPanel {
         }
         contentImageView?.setImage(img)
 
-        let aspect = img.size
-        let w = max(baseSize.width * scaleFactor, 24)
-        let h = w * (aspect.height / max(aspect.width, 1))
-        applyWindowFrame(imageWidth: w, imageHeight: h)
+        updateDisplaySize()
+    }
+
+    private func updateDisplaySize() {
+        let size = currentImageDisplaySize()
+        applyWindowFrame(imageWidth: size.width, imageHeight: size.height)
         alphaValue = opacity
         positionEditorPanels()
     }
@@ -166,18 +184,25 @@ final class PinnedImageWindow: NSPanel {
         contentImageView?.needsDisplay = true
     }
 
+    // 限制显示缓冲区约为 1600 万像素，保留源图用于复制和保存。
+    nonisolated static func maximumDisplayWidth(aspect: CGFloat, backingScale: CGFloat) -> CGFloat {
+        let scale = max(1, backingScale)
+        return min(4096 * sqrt(aspect), 8192 * min(1, aspect)) / scale
+    }
+
+    private func widthRange(aspect: CGFloat) -> ClosedRange<CGFloat> {
+        let limit = Self.maximumDisplayWidth(aspect: aspect, backingScale: backingScaleFactor)
+        let upper = min(limit, max(24, baseSize.width * 8))
+        return min(upper, max(24, baseSize.width * 0.15))...upper
+    }
+
     private func currentImageDisplaySize() -> NSSize {
-        var img = sourceImage
-        if flipH || flipV {
-            img = Self.flipped(img, horizontal: flipH, vertical: flipV)
-        }
-        if rotationQuarter % 4 != 0 {
-            img = Self.rotated(img, quarters: rotationQuarter % 4)
-        }
-        let aspect = img.size
-        let w = max(baseSize.width * scaleFactor, 24)
-        let h = w * (aspect.height / max(aspect.width, 1))
-        return NSSize(width: w, height: h)
+        let size = contentImageView?.currentImage?.size ?? sourceImage.size
+        let aspect = max(size.width, 1) / max(size.height, 1)
+        let range = widthRange(aspect: aspect)
+        let width = min(range.upperBound, max(range.lowerBound, baseSize.width * scaleFactor))
+        scaleFactor = width / max(baseSize.width, 1)
+        return NSSize(width: width, height: width / aspect)
     }
 
     private func handleScroll(_ event: NSEvent) {
@@ -207,7 +232,7 @@ final class PinnedImageWindow: NSPanel {
             // 每档约 3%（pow(1.03, unit)）
             let factor = pow(1.03 as CGFloat, unit)
             scaleFactor = min(8, max(0.15, scaleFactor * factor))
-            applyTransform()
+            updateDisplaySize()
         }
     }
 
@@ -226,6 +251,141 @@ final class PinnedImageWindow: NSPanel {
         case .ended:
             isDragging = false
         }
+    }
+
+    private func handleResize(
+        phase: DragPhase,
+        edge: ResizeEdge,
+        screenPoint: NSPoint
+    ) {
+        guard editorCanvas == nil else { return }
+        switch phase {
+        case .began:
+            let pad = currentGlowPadding
+            let imageFrame = frame.insetBy(dx: pad, dy: pad)
+            guard imageFrame.width > 1, imageFrame.height > 1 else { return }
+            isResizing = true
+            resizeEdge = edge
+            resizeStartMouse = screenPoint
+            resizeStartImageFrame = imageFrame
+        case .changed:
+            guard isResizing, resizeEdge != .none else { return }
+            let delta = CGPoint(
+                x: screenPoint.x - resizeStartMouse.x,
+                y: screenPoint.y - resizeStartMouse.y
+            )
+            let range = widthRange(aspect: resizeStartImageFrame.width / resizeStartImageFrame.height)
+            let nextImageFrame = Self.proportionalResizedFrame(
+                from: resizeStartImageFrame,
+                edge: resizeEdge,
+                delta: delta,
+                minWidth: range.lowerBound,
+                maxWidth: range.upperBound
+            )
+            let pad = currentGlowPadding
+            let nextWindowFrame = nextImageFrame.insetBy(dx: -pad, dy: -pad)
+            scaleFactor = min(8, max(0.15, nextImageFrame.width / max(baseSize.width, 1)))
+            guard nextWindowFrame != frame else { return }
+            setFrame(nextWindowFrame, display: true)
+        case .ended:
+            isResizing = false
+            resizeEdge = .none
+        }
+    }
+
+    /// 按拖拽边/角等比例计算新的图片内容区位置与尺寸，保持对侧锚点稳定。
+    nonisolated static func proportionalResizedFrame(
+        from start: NSRect,
+        edge: ResizeEdge,
+        delta: CGPoint,
+        minWidth: CGFloat,
+        maxWidth: CGFloat
+    ) -> NSRect {
+        guard edge != .none, start.width > 0.5, start.height > 0.5 else {
+            return start
+        }
+        let aspect = start.width / start.height
+        let lowerWidth = max(1, minWidth)
+        let upperWidth = max(lowerWidth, maxWidth)
+
+        let rawWidth: CGFloat
+        switch edge {
+        case .e:
+            rawWidth = start.width + delta.x
+        case .w:
+            rawWidth = start.width - delta.x
+        case .n:
+            rawWidth = (start.height + delta.y) * aspect
+        case .s:
+            rawWidth = (start.height - delta.y) * aspect
+        case .ne:
+            rawWidth = dominantCornerWidth(
+                start: start,
+                proposedWidth: start.width + delta.x,
+                proposedHeight: start.height + delta.y,
+                aspect: aspect
+            )
+        case .nw:
+            rawWidth = dominantCornerWidth(
+                start: start,
+                proposedWidth: start.width - delta.x,
+                proposedHeight: start.height + delta.y,
+                aspect: aspect
+            )
+        case .se:
+            rawWidth = dominantCornerWidth(
+                start: start,
+                proposedWidth: start.width + delta.x,
+                proposedHeight: start.height - delta.y,
+                aspect: aspect
+            )
+        case .sw:
+            rawWidth = dominantCornerWidth(
+                start: start,
+                proposedWidth: start.width - delta.x,
+                proposedHeight: start.height - delta.y,
+                aspect: aspect
+            )
+        case .none:
+            return start
+        }
+
+        let newWidth = min(max(rawWidth, lowerWidth), upperWidth)
+        let newHeight = max(1, newWidth / aspect)
+
+        let origin: NSPoint
+        switch edge {
+        case .e:
+            origin = NSPoint(x: start.minX, y: start.midY - newHeight / 2)
+        case .w:
+            origin = NSPoint(x: start.maxX - newWidth, y: start.midY - newHeight / 2)
+        case .n:
+            origin = NSPoint(x: start.midX - newWidth / 2, y: start.minY)
+        case .s:
+            origin = NSPoint(x: start.midX - newWidth / 2, y: start.maxY - newHeight)
+        case .ne:
+            origin = NSPoint(x: start.minX, y: start.minY)
+        case .nw:
+            origin = NSPoint(x: start.maxX - newWidth, y: start.minY)
+        case .se:
+            origin = NSPoint(x: start.minX, y: start.maxY - newHeight)
+        case .sw:
+            origin = NSPoint(x: start.maxX - newWidth, y: start.maxY - newHeight)
+        case .none:
+            origin = start.origin
+        }
+        return NSRect(origin: origin, size: NSSize(width: newWidth, height: newHeight))
+    }
+
+    private nonisolated static func dominantCornerWidth(
+        start: NSRect,
+        proposedWidth: CGFloat,
+        proposedHeight: CGFloat,
+        aspect: CGFloat
+    ) -> CGFloat {
+        let scaleX = proposedWidth / start.width
+        let scaleY = proposedHeight / start.height
+        return abs(scaleX - 1) >= abs(scaleY - 1) ? proposedWidth : proposedHeight * aspect
     }
 
     private func resetVisual() {
@@ -405,12 +565,12 @@ final class PinnedImageWindow: NSPanel {
         }
         if settings.matches(.pinZoomIn, event: event) {
             scaleFactor = min(8, scaleFactor * 1.1)
-            applyTransform()
+            updateDisplaySize()
             return
         }
         if settings.matches(.pinZoomOut, event: event) {
             scaleFactor = max(0.15, scaleFactor / 1.1)
-            applyTransform()
+            updateDisplaySize()
             return
         }
         super.keyDown(with: event)
@@ -448,16 +608,25 @@ final class PinnedImageWindow: NSPanel {
                 break
             }
         }
+        canvas.onInteractionActiveChanged = { [weak self] active in
+            self?.handleEditorCanvasInteractionChanged(active)
+        }
         contentImageView.editorActive = true
         contentImageView.addSubview(canvas)
         editorCanvas = canvas
         isEditingAnnotations = true
+        editorCollapsedInside = false
+        actionCollapsedInside = false
+        isEditorCanvasInteracting = false
+        lastEditorLayout = nil
 
         let toolbar = SnipToolbarView(presentation: .captureEditor)
         toolbar.onSelectTool = { [weak self] tool in self?.selectEditorTool(tool) }
         toolbar.onAction = { [weak self] action in self?.handleEditorAction(action) }
+        toolbar.onToggleCollapse = { [weak self] in self?.toggleEditorToolbarCollapsed() }
         toolbar.bindShortcuts(settings: settings, scope: .pinnedImage)
         let toolbarSize = toolbar.preferredSize()
+        editorToolbarView = toolbar
         editorToolbarPanel = makeEditorPanel(size: toolbarSize, content: toolbar)
 
         let actionToolbar = SnipToolbarView(
@@ -465,8 +634,10 @@ final class PinnedImageWindow: NSPanel {
             showsRecordingAction: false
         )
         actionToolbar.onAction = { [weak self] action in self?.handleEditorAction(action) }
+        actionToolbar.onToggleCollapse = { [weak self] in self?.toggleActionToolbarCollapsed() }
         actionToolbar.bindShortcuts(settings: settings, scope: .pinnedImage)
         let actionToolbarSize = actionToolbar.preferredSize()
+        editorActionToolbarView = actionToolbar
         editorActionToolbarPanel = makeEditorPanel(size: actionToolbarSize, content: actionToolbar)
 
         let options = AnnotateOptionsBar()
@@ -501,14 +672,12 @@ final class PinnedImageWindow: NSPanel {
         editorCanvas.tool = tool
         guard tool != .none, tool.isDrawable else {
             editorOptionsPanel?.orderOut(nil)
+            positionEditorPanels()
             return
         }
         editorOptionsBar.show(for: tool)
         editorCanvas.apply(options: editorOptionsBar.style)
-        let size = editorOptionsBar.preferredSize()
-        editorOptionsPanel?.setContentSize(size)
         positionEditorPanels()
-        editorOptionsPanel?.orderFrontRegardless()
         makeKey()
         makeFirstResponder(editorCanvas)
     }
@@ -583,82 +752,122 @@ final class PinnedImageWindow: NSPanel {
         return panel
     }
 
+    private func toggleEditorToolbarCollapsed() {
+        guard lastEditorLayout?.editorInside == true else { return }
+        editorCollapsedInside.toggle()
+        positionEditorPanels()
+    }
+
+    private func toggleActionToolbarCollapsed() {
+        guard lastEditorLayout?.actionInside == true else { return }
+        actionCollapsedInside.toggle()
+        positionEditorPanels()
+    }
+
+    private func handleEditorCanvasInteractionChanged(_ active: Bool) {
+        guard isEditorCanvasInteracting != active else { return }
+        isEditorCanvasInteracting = active
+        applyEditorInteractionFade(animated: true)
+    }
+
+    private func applyEditorInteractionFade(animated: Bool) {
+        let fadeEditor = isEditorCanvasInteracting && (lastEditorLayout?.editorInside == true)
+        let fadeAction = isEditorCanvasInteracting && (lastEditorLayout?.actionInside == true)
+        let editorAlpha: CGFloat = fadeEditor ? 0 : 1
+        let actionAlpha: CGFloat = fadeAction ? 0 : 1
+
+        if fadeEditor {
+            editorToolbarView?.clearHoverState()
+        }
+        if fadeAction {
+            editorActionToolbarView?.clearHoverState()
+        }
+        editorToolbarPanel?.ignoresMouseEvents = fadeEditor
+        editorOptionsPanel?.ignoresMouseEvents = fadeEditor
+        editorActionToolbarPanel?.ignoresMouseEvents = fadeAction
+
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = isEditorCanvasInteracting ? 0.10 : 0.14
+                editorToolbarPanel?.animator().alphaValue = editorAlpha
+                editorOptionsPanel?.animator().alphaValue = editorAlpha
+                editorActionToolbarPanel?.animator().alphaValue = actionAlpha
+            }
+        } else {
+            editorToolbarPanel?.alphaValue = editorAlpha
+            editorOptionsPanel?.alphaValue = editorAlpha
+            editorActionToolbarPanel?.alphaValue = actionAlpha
+        }
+    }
+
     private func positionEditorPanels() {
-        guard let toolbarPanel = editorToolbarPanel else { return }
+        guard let toolbarPanel = editorToolbarPanel,
+              let toolbarView = editorToolbarView,
+              let actionPanel = editorActionToolbarPanel,
+              let actionView = editorActionToolbarView
+        else { return }
         let visible = screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame
-        // 相对「图片内容区」定位：底部工具栏右下角对齐（扣掉阴影留白）
+        // 相对「图片内容区」定位（扣掉外阴影留白），与截图工具栏共用防重叠与框内收起布局。
         let pad = currentGlowPadding
-        let imageMaxX = frame.maxX - pad
-        let imageMinY = frame.minY + pad
-        let gap: CGFloat = 4
+        let imageRect = frame.insetBy(dx: pad, dy: pad)
+        let editorOutsideSize = toolbarView.preferredSize(showsCollapseControl: false, collapsed: false)
+        let editorInsideSize = toolbarView.preferredSize(showsCollapseControl: true, collapsed: false)
+        let actionOutsideSize = actionView.preferredSize(showsCollapseControl: false, collapsed: false)
+        let actionInsideSize = actionView.preferredSize(showsCollapseControl: true, collapsed: false)
+        let wantsOptions = currentEditorTool != .none && currentEditorTool.isDrawable
+        let optionsSize = wantsOptions ? (editorOptionsBar?.preferredSize() ?? .zero) : .zero
 
-        let toolbarFitsBelow = imageMinY - toolbarPanel.frame.height - gap >= visible.minY
-        // 右下角：右缘贴图片内容右缘
-        var toolbarOrigin = NSPoint(
-            x: imageMaxX - toolbarPanel.frame.width,
-            y: imageMinY - toolbarPanel.frame.height - gap
+        let placed = CaptureToolbarLayout.frames(
+            for: CaptureToolbarLayout.Request(
+                bounds: visible,
+                selection: imageRect,
+                editorSize: editorOutsideSize,
+                actionSize: actionOutsideSize,
+                optionsSize: optionsSize,
+                showsOptions: wantsOptions,
+                editorInsideSize: editorInsideSize,
+                actionInsideSize: actionInsideSize,
+                editorCollapsed: editorCollapsedInside,
+                actionCollapsed: actionCollapsedInside,
+                collapsedSize: SnipToolbarView.collapsedSize,
+                edgeInset: 8,
+                gap: 4
+            )
         )
-        if !toolbarFitsBelow {
-            // 贴在图片内容底边内侧
-            toolbarOrigin.y = imageMinY + gap
+        lastEditorLayout = placed
+
+        if !placed.editorInside {
+            editorCollapsedInside = false
         }
-        toolbarOrigin.x = min(
-            max(visible.minX + 8, toolbarOrigin.x),
-            visible.maxX - toolbarPanel.frame.width - 8
+        if !placed.actionInside {
+            actionCollapsedInside = false
+        }
+
+        toolbarView.setCollapseState(
+            showsControl: placed.editorInside,
+            collapsed: placed.editorCollapsed
         )
-        toolbarPanel.setFrameOrigin(toolbarOrigin)
+        actionView.setCollapseState(
+            showsControl: placed.actionInside,
+            collapsed: placed.actionCollapsed
+        )
+        toolbarView.setOverlapsSelection(placed.editorInside)
+        actionView.setOverlapsSelection(placed.actionInside)
+        editorOptionsBar?.setOverlapsSelection(placed.editorInside)
 
-        if let actionPanel = editorActionToolbarPanel {
-            let actionOutsideX = imageMaxX + gap
-            let actionFitsOutside = actionOutsideX + actionPanel.frame.width <= visible.maxX - 8
-            var actionOrigin = NSPoint(
-                x: actionFitsOutside
-                    ? actionOutsideX
-                    : imageMaxX - actionPanel.frame.width - gap,
-                y: imageMinY
-            )
-            if !toolbarFitsBelow {
-                // 贴近屏幕底部时，横向编辑栏在下，竖向动作栏置于其上。
-                toolbarOrigin.y = imageMinY + gap
-                toolbarPanel.setFrameOrigin(toolbarOrigin)
-                actionOrigin.y = toolbarPanel.frame.maxY + 4
-            }
-            actionOrigin.x = min(
-                max(visible.minX + 8, actionOrigin.x),
-                visible.maxX - actionPanel.frame.width - 8
-            )
-            actionOrigin.y = min(
-                max(visible.minY + 8, actionOrigin.y),
-                visible.maxY - actionPanel.frame.height - 8
-            )
-            actionPanel.setFrameOrigin(actionOrigin)
-        }
+        toolbarPanel.setFrame(placed.editor, display: true)
+        actionPanel.setFrame(placed.action, display: true)
 
-        if let optionsPanel = editorOptionsPanel, currentEditorTool != .none {
-            // 选项条与底部工具栏同右缘对齐
-            var optionsOrigin = NSPoint(
-                x: toolbarOrigin.x + toolbarPanel.frame.width - optionsPanel.frame.width,
-                y: toolbarOrigin.y - optionsPanel.frame.height - 4
-            )
-            if optionsOrigin.y < visible.minY {
-                optionsOrigin.y = toolbarPanel.frame.maxY + 4
-            }
-            optionsOrigin.x = min(
-                max(visible.minX + 8, optionsOrigin.x),
-                visible.maxX - optionsPanel.frame.width - 8
-            )
-            optionsPanel.setFrameOrigin(optionsOrigin)
-
-            if !toolbarFitsBelow, let actionPanel = editorActionToolbarPanel {
-                var actionOrigin = actionPanel.frame.origin
-                actionOrigin.y = optionsPanel.frame.maxY + 4
-                actionOrigin.y = min(
-                    max(visible.minY + 8, actionOrigin.y),
-                    visible.maxY - actionPanel.frame.height - 8
-                )
-                actionPanel.setFrameOrigin(actionOrigin)
+        if let optionsPanel = editorOptionsPanel {
+            let showsOptionsNow = wantsOptions && !placed.editorCollapsed
+            if showsOptionsNow {
+                optionsPanel.setFrame(placed.options, display: true)
+                optionsPanel.orderFrontRegardless()
+            } else {
+                optionsPanel.orderOut(nil)
             }
         }
+        applyEditorInteractionFade(animated: false)
     }
 
     private func closeEditorPanels() {
@@ -667,10 +876,16 @@ final class PinnedImageWindow: NSPanel {
             panel.orderOut(nil)
             panel.close()
         }
+        editorToolbarView = nil
+        editorActionToolbarView = nil
         editorToolbarPanel = nil
         editorActionToolbarPanel = nil
         editorOptionsPanel = nil
         editorOptionsBar = nil
+        editorCollapsedInside = false
+        actionCollapsedInside = false
+        isEditorCanvasInteracting = false
+        lastEditorLayout = nil
     }
 
     // MARK: - Image ops
@@ -778,11 +993,28 @@ private final class PinnedEditorPanel: NSPanel {
 
 @MainActor
 private final class PinnedImageContentView: NSView {
+    private static let resizeInnerMargin: CGFloat = 6
+    private static let resizeOuterMargin: CGFloat = 4
+    private static let resizeCornerBand: CGFloat = 12
+
     var onRightClick: ((NSPoint) -> Void)?
     var onDoubleClick: (() -> Void)?
     var onDrag: ((PinnedImageWindow.DragPhase, NSPoint) -> Void)?
+    var onResize: ((PinnedImageWindow.DragPhase, PinnedImageWindow.ResizeEdge, NSPoint) -> Void)?
     var onScroll: ((NSEvent) -> Void)?
-    var editorActive = false
+    var editorActive = false {
+        didSet {
+            if editorActive {
+                activeResizeEdge = .none
+                applyCursor(.arrow, edge: .none)
+            }
+        }
+    }
+
+    private var cursorTrackingArea: NSTrackingArea?
+    private var activeResizeEdge: PinnedImageWindow.ResizeEdge = .none
+    private var hoveredResizeEdge: PinnedImageWindow.ResizeEdge = .none
+    private var activeCursor: NSCursor = .arrow
 
     /// 阴影留白（与窗口同步；关阴影时为 0）
     var glowPadding: CGFloat {
@@ -874,13 +1106,129 @@ private final class PinnedImageContentView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let cursorTrackingArea {
+            removeTrackingArea(cursorTrackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        cursorTrackingArea = area
+    }
+
+    override func resetCursorRects() {
+        discardCursorRects()
+        addCursorRect(bounds, cursor: activeCursor)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        updateHoverCursor(for: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        updateHoverCursor(for: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard activeResizeEdge == .none else { return }
+        applyCursor(.arrow, edge: .none)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if activeResizeEdge != .none {
+            applyCursor(resizeCursor(for: activeResizeEdge), edge: activeResizeEdge, forceSet: true)
+            return
+        }
+        updateHoverCursor(for: event, forceSet: true)
+    }
+
+    private func updateHoverCursor(for event: NSEvent, forceSet: Bool = false) {
+        guard !editorActive else {
+            applyCursor(.arrow, edge: .none)
+            return
+        }
+        let local = convert(event.locationInWindow, from: nil)
+        let edge = hitResizeEdge(at: local)
+        applyCursor(resizeCursor(for: edge), edge: edge, forceSet: forceSet)
+    }
+
+    private func applyCursor(
+        _ cursor: NSCursor,
+        edge: PinnedImageWindow.ResizeEdge,
+        forceSet: Bool = false
+    ) {
+        if hoveredResizeEdge != edge {
+            hoveredResizeEdge = edge
+            activeCursor = cursor
+            window?.invalidateCursorRects(for: self)
+            cursor.set()
+        } else if forceSet {
+            cursor.set()
+        }
+    }
+
+    private func resizeCursor(for edge: PinnedImageWindow.ResizeEdge) -> NSCursor {
+        let position: NSCursor.FrameResizePosition
+        switch edge {
+        case .n: position = .top
+        case .s: position = .bottom
+        case .e: position = .right
+        case .w: position = .left
+        case .ne: position = .topRight
+        case .nw: position = .topLeft
+        case .se: position = .bottomRight
+        case .sw: position = .bottomLeft
+        case .none: return .arrow
+        }
+        return .frameResize(position: position, directions: .all)
+    }
+
+    func hitResizeEdge(at local: NSPoint) -> PinnedImageWindow.ResizeEdge {
+        guard !editorActive else { return .none }
+        let content = imageContentFrame
+        guard content.width > 1, content.height > 1 else { return .none }
+        let outerMargin = min(Self.resizeOuterMargin, max(glowPadding, 0))
+        let expanded = content.insetBy(dx: -outerMargin, dy: -outerMargin)
+        guard expanded.contains(local) else { return .none }
+
+        let innerBand = min(Self.resizeInnerMargin, min(content.width, content.height) * 0.25)
+        let cornerBand = min(Self.resizeCornerBand, min(content.width, content.height) * 0.3)
+
+        let onLeft = local.x <= content.minX + innerBand
+        let onRight = local.x >= content.maxX - innerBand
+        let onBottom = local.y <= content.minY + innerBand
+        let onTop = local.y >= content.maxY - innerBand
+
+        let nearLeftCorner = local.x <= content.minX + cornerBand
+        let nearRightCorner = local.x >= content.maxX - cornerBand
+        let nearBottomCorner = local.y <= content.minY + cornerBand
+        let nearTopCorner = local.y >= content.maxY - cornerBand
+
+        if (onTop && nearLeftCorner) || (onLeft && nearTopCorner) { return .nw }
+        if (onTop && nearRightCorner) || (onRight && nearTopCorner) { return .ne }
+        if (onBottom && nearLeftCorner) || (onLeft && nearBottomCorner) { return .sw }
+        if (onBottom && nearRightCorner) || (onRight && nearBottomCorner) { return .se }
+        if onTop { return .n }
+        if onBottom { return .s }
+        if onLeft { return .w }
+        if onRight { return .e }
+        return .none
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         if editorActive {
             return super.hitTest(point)
         }
         let local = convert(point, from: superview)
-        // 仅图片区域可交互；外阴影留白穿透到下层
-        guard imageContentFrame.contains(local) else { return nil }
+        // 图片区域及紧贴边缘的拉伸带可交互；其余外阴影留白穿透到下层。
+        let outerMargin = min(Self.resizeOuterMargin, max(glowPadding, 0))
+        let interactiveRect = imageContentFrame.insetBy(dx: -outerMargin, dy: -outerMargin)
+        guard interactiveRect.contains(local) else { return nil }
         return self
     }
 
@@ -889,21 +1237,40 @@ private final class PinnedImageContentView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        let local = convert(event.locationInWindow, from: nil)
+        let edge = hitResizeEdge(at: local)
+        let screen = event.window?.convertPoint(toScreen: event.locationInWindow) ?? .zero
+        if edge != .none {
+            activeResizeEdge = edge
+            applyCursor(resizeCursor(for: edge), edge: edge, forceSet: true)
+            onResize?(.began, edge, screen)
+            return
+        }
         if event.clickCount >= 2 {
             onDoubleClick?()
             return
         }
-        let screen = event.window?.convertPoint(toScreen: event.locationInWindow) ?? .zero
         onDrag?(.began, screen)
     }
 
     override func mouseDragged(with event: NSEvent) {
         let screen = event.window?.convertPoint(toScreen: event.locationInWindow) ?? .zero
+        if activeResizeEdge != .none {
+            onResize?(.changed, activeResizeEdge, screen)
+            return
+        }
         onDrag?(.changed, screen)
     }
 
     override func mouseUp(with event: NSEvent) {
         let screen = event.window?.convertPoint(toScreen: event.locationInWindow) ?? .zero
+        if activeResizeEdge != .none {
+            let edge = activeResizeEdge
+            activeResizeEdge = .none
+            onResize?(.ended, edge, screen)
+            updateHoverCursor(for: event, forceSet: true)
+            return
+        }
         onDrag?(.ended, screen)
     }
 

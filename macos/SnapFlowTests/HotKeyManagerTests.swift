@@ -3,6 +3,17 @@ import XCTest
 @testable import SnapFlow
 
 final class HotKeyManagerTests: XCTestCase {
+    func testCaptureOwnerIsStableAndTransfersOnExit() {
+        let first = Date(timeIntervalSince1970: 100)
+        let second = first.addingTimeInterval(10)
+        XCTAssertEqual(HotKeyManager.captureOwner([(20, second), (30, first)]), 30)
+        XCTAssertEqual(HotKeyManager.captureOwner([(30, first), (20, second)]), 30)
+        XCTAssertEqual(HotKeyManager.captureOwner([(20, second)]), 20)
+        XCTAssertEqual(HotKeyManager.captureOwner([(30, first), (20, first)]), 20)
+        XCTAssertEqual(HotKeyManager.captureOwner([(30, nil), (20, nil)]), 20)
+        XCTAssertNil(HotKeyManager.captureOwner([]))
+    }
+
     func testRecommendedTwoModifierChordsParse() {
         let capture = HotKeyChord.parse(SettingsStore.RecommendedHotkey.captureScreenshot)
         let ocr = HotKeyChord.parse(SettingsStore.RecommendedHotkey.captureOCR)
